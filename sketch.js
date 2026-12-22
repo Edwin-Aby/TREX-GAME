@@ -19,6 +19,10 @@
 // - Accessibility support
 // ============================================================================
 
+// p5.play expects an older p5 and crashes on the first click or tap inside the canvas.
+// Marking touch as already initialised skips the incompatible call.
+p5.prototype._hasTouchInteracted = true;
+
 // Game States
 const STATE = {
     MENU: 'menu',
@@ -67,6 +71,7 @@ const CONFIG = {
 
     // Obstacles
     OBSTACLE_MIN_GAP: 300,
+    HITBOX_RATIO: 0.8, // Hitboxes are slightly smaller than the pictures, so near misses count as misses
 
     // Clouds
     CLOUD_SPAWN_RATE: 3000,
@@ -121,6 +126,7 @@ let cloudsGroup, cloudImage;
 let obstaclesGroup;
 let obstacleImages = [];
 let gameOverImg, restartImg;
+let gameOver, restart;
 
 // Game Data
 let score = 0;
@@ -128,7 +134,7 @@ let highScore = 0;
 let gameSpeed = CONFIG.INITIAL_SPEED;
 let currentTier = 0;
 let frameCount = 0;
-let lastObstacleX = 0;
+let distanceSinceObstacle = 0;
 let lastCloudTime = 0;
 let lastObstacleTime = 0;
 let dayNightCycle = 0;
@@ -144,6 +150,7 @@ let sounds = {};
 
 // Input State
 let keys = {};
+let jumpQueued = false; // Set by key or tap events, so a quick tap between frames still counts
 let touchStartY = 0;
 let touchStartX = 0;
 
@@ -208,7 +215,7 @@ function setup() {
     trex.addAnimation("collided", trexCollidedImg);
     trex.changeAnimation("running");
     trex.scale = 0.5;
-    trex.setCollider("rectangle", 0, 0, currentConfig.TREX_WIDTH, currentConfig.TREX_HEIGHT);
+    setTrexCollider(false);
     trex.debug = false;
 
     // Ground
@@ -223,15 +230,14 @@ function setup() {
     invisibleGround.visible = false;
 
     // Game Over UI
-    gameOver = createSprite(canvasWidth / 2, canvasHeight / 2 - 30);
+    gameOver = createSprite(0, 0);
     gameOver.addImage(gameOverImg);
-    gameOver.scale = 0.6;
     gameOver.visible = false;
 
-    restart = createSprite(canvasWidth / 2, canvasHeight / 2 + 30);
+    restart = createSprite(0, 0);
     restart.addImage(restartImg);
-    restart.scale = 0.6;
     restart.visible = false;
+    layoutGameOver();
 
     // Groups
     cloudsGroup = new Group();
@@ -245,6 +251,7 @@ function setup() {
 
     // Reset game variables
     resetGameVariables();
+    setSpritesMoving(false); // Nothing moves until the game starts
 
     // Set frame rate
     frameRate(60);
@@ -278,6 +285,15 @@ function calculateCanvasSize() {
     canvasHeight = Math.max(canvasHeight, CONFIG.MIN_HEIGHT);
 
     scaleFactor = canvasWidth / CONFIG.BASE_WIDTH;
+}
+
+function layoutGameOver() {
+    gameOver.position.x = canvasWidth / 2;
+    gameOver.position.y = canvasHeight * 0.2;
+    gameOver.scale = 0.6 * scaleFactor;
+    restart.position.x = canvasWidth / 2;
+    restart.position.y = canvasHeight * 0.36;
+    restart.scale = 0.6 * scaleFactor;
 }
 
 // ============================================================================
@@ -445,11 +461,15 @@ function createUIButtons() {
 
 function positionStartButton() {
     if (startButton) {
+        // Shrink with the canvas so it never covers the text on narrow phones
+        const size = constrain(18 * scaleFactor, 11, 18);
+        startButton.style('font-size', size + 'px');
+        startButton.style('padding', `${size * 0.75}px ${size * 2.2}px`);
         const container = document.getElementById('game-container');
         const rect = container.getBoundingClientRect();
         startButton.position(
             rect.left + rect.width / 2 - startButton.elt.offsetWidth / 2,
-            rect.top + rect.height / 2 + 60
+            rect.top + rect.height / 2 + canvasHeight * 0.06 - startButton.elt.offsetHeight / 2
         );
     }
 }
@@ -489,20 +509,21 @@ function resetGameVariables() {
     gameSpeed = CONFIG.INITIAL_SPEED;
     currentTier = 0;
     frameCount = 0;
-    lastObstacleX = canvasWidth;
+    distanceSinceObstacle = canvasWidth;
     lastCloudTime = 0;
     lastObstacleTime = 0;
     dayNightCycle = 0;
     isDay = true;
     transitionProgress = 1;
     particles = [];
+    jumpQueued = false;
 
     // Reset T-Rex
     trex.position.x = currentConfig.TREX_X;
     trex.position.y = getGroundY() - currentConfig.TREX_HEIGHT / 2;
     trex.velocity.y = 0;
     trex.changeAnimation("running");
-    trex.setCollider("rectangle", 0, 0, currentConfig.TREX_WIDTH, currentConfig.TREX_HEIGHT);
+    setTrexCollider(false);
 
     // Reset ground
     groundSprite.position.x = canvasWidth / 2;
@@ -517,11 +538,18 @@ function resetGameVariables() {
     restart.visible = false;
 }
 
+// p5.play's own updateSprites(false) sets this flag on the p5 instance, but its loop
+// reads it from window, so set it there.
+function setSpritesMoving(moving) {
+    window.spriteUpdate = moving;
+}
+
 // ============================================================================
 // START GAME
 // ============================================================================
 function startGame() {
     gameState = STATE.PLAYING;
+    setSpritesMoving(true);
     showStartButton(false);
     showPauseButton(true);
     resetGameVariables();
@@ -535,9 +563,11 @@ function startGame() {
 function togglePause() {
     if (gameState === STATE.PLAYING) {
         gameState = STATE.PAUSED;
+        setSpritesMoving(false);
         showPauseButton(true);
     } else if (gameState === STATE.PAUSED) {
         gameState = STATE.PLAYING;
+        setSpritesMoving(true);
         showPauseButton(true);
     }
 }
@@ -547,6 +577,7 @@ function togglePause() {
 // ============================================================================
 function triggerGameOver() {
     gameState = STATE.GAME_OVER;
+    setSpritesMoving(false);
     gameOver.visible = true;
     restart.visible = true;
     showPauseButton(false);
@@ -579,12 +610,10 @@ function triggerGameOver() {
 
 // ============================================================================
 // RESET GAME (from game over)
-    function resetGame() {
+// ============================================================================
+function resetGame() {
     playSound('click');
-    gameState = STATE.PLAYING;
-    resetGameVariables();
-    stats.gamesPlayed++;
-    saveGameData();
+    startGame();
 }
 
 // ============================================================================
@@ -621,7 +650,8 @@ function draw() {
         case STATE.GAME_OVER:
             drawGame(colors);
             drawGameOver(colors);
-            break    }
+            break;
+    }
 
     // Draw particles (always on top)
     drawParticles(colors);
@@ -646,30 +676,21 @@ function updateDayNightCycle(dt) {
     if (gameState !== STATE.PLAYING) return;
 
     dayNightCycle += dt;
-    const cyclePos = (dayNightCycle % CONFIG.DAY_DURATION) / CONFIG.DAY_DURATION;
+    const half = CONFIG.DAY_DURATION / 2;
+    const cyclePos = dayNightCycle % CONFIG.DAY_DURATION;
+    isDay = cyclePos < half;
 
-    // Determine if day or night
-    const wasDay = isDay;
-    isDay = cyclePos < 0.5;
-
-    // Calculate transition progress
-    const transitionPoint = 0.5;
-    const distanceFromTransition = Math.abs(cyclePos - transitionPoint);
-    transitionProgress = 1 - Math.min(distanceFromTransition * 2, 1);
-
-    // Play transition sound at exact transition (optional)
-    if (wasDay !== isDay && transitionProgress > 0.99) {
-        // Could play a subtle ambient sound here
-    }
+    // Fade during the last TRANSITION_DURATION ms of each half (1 = day, 0 = night)
+    const fade = constrain((cyclePos % half - (half - CONFIG.TRANSITION_DURATION)) / CONFIG.TRANSITION_DURATION, 0, 1);
+    transitionProgress = isDay ? 1 - fade : fade;
 }
 
 function getCurrentColors() {
     const day = CONFIG.COLORS_DAY;
     const night = CONFIG.COLORS_NIGHT;
 
-    if (transitionProgress >= 1) {
-        return isDay ? day : night;
-    }
+    if (transitionProgress >= 1) return day;
+    if (transitionProgress <= 0) return night;
 
     // Interpolate colors - convert hex strings to p5.Color first
     return {
@@ -721,7 +742,8 @@ function updateGame() {
 
 function handleInput() {
     // Jump (Space, Up Arrow, W, Touch tap)
-    const jumpPressed = keys[' '] || keys['Space'] || keys['ArrowUp'] || keys['KeyW'];
+    const jumpPressed = jumpQueued || keys[' '] || keys['Space'] || keys['ArrowUp'] || keys[87]; // 87 = W
+    jumpQueued = false;
     const isOnGround = trex.position.y >= getGroundY() - currentConfig.TREX_HEIGHT / 2 - 1;
 
     if (jumpPressed && isOnGround && !trex.isDucking) {
@@ -733,21 +755,29 @@ function handleInput() {
     }
 
     // Duck (Down Arrow, S) - only when on ground
-    const duckPressed = keys['ArrowDown'] || keys['KeyS'];
+    const duckPressed = keys['ArrowDown'] || keys[83]; // 83 = S
 
     if (duckPressed && isOnGround && !trex.isJumping) {
         if (!trex.isDucking) {
             trex.isDucking = true;
             trex.changeAnimation("ducking");
-            trex.setCollider("rectangle", 0, 5, currentConfig.TREX_DUCK_WIDTH, currentConfig.TREX_DUCK_HEIGHT);
+            setTrexCollider(true);
             stats.totalDucks++;
             createDuckParticles();
         }
     } else if (trex.isDucking) {
         trex.isDucking = false;
         trex.changeAnimation("running");
-        trex.setCollider("rectangle", 0, 0, currentConfig.TREX_WIDTH, currentConfig.TREX_HEIGHT);
+        setTrexCollider(false);
     }
+}
+
+// p5.play multiplies collider sizes by the sprite's scale, so divide by it here
+function setTrexCollider(ducking) {
+    const width = ducking ? currentConfig.TREX_DUCK_WIDTH : currentConfig.TREX_WIDTH;
+    const height = ducking ? currentConfig.TREX_DUCK_HEIGHT : currentConfig.TREX_HEIGHT;
+    const ratio = CONFIG.HITBOX_RATIO / trex.scale;
+    trex.setCollider("rectangle", 0, 0, width * ratio, height * ratio);
 }
 
 function updateSpeed() {
@@ -768,7 +798,7 @@ function updateSpeed() {
         // Smooth speed increase within tier
         const tier = CONFIG.SPEED_TIERS[currentTier];
         const nextTier = CONFIG.SPEED_TIERS[Math.min(currentTier + 1, CONFIG.SPEED_TIERS.length - 1)];
-        const tierProgress = (score - tier.score) / (nextTier.score - tier.score);
+        const tierProgress = nextTier === tier ? 0 : (score - tier.score) / (nextTier.score - tier.score);
         gameSpeed = (tier.speed + (nextTier.speed - tier.speed) * tierProgress) * scaleFactor;
     }
 
@@ -797,7 +827,8 @@ function updateTrex() {
     const groundY = getGroundY();
     const trexBottom = trex.position.y + (trex.isDucking ? currentConfig.TREX_DUCK_HEIGHT : currentConfig.TREX_HEIGHT) / 2;
 
-    if (trexBottom >= groundY) {
+    // Only land when falling, otherwise the jump is cancelled on its first frame
+    if (trex.velocity.y >= 0 && trexBottom >= groundY) {
         const wasJumping = trex.isJumping;
         trex.position.y = groundY - (trex.isDucking ? currentConfig.TREX_DUCK_HEIGHT : currentConfig.TREX_HEIGHT) / 2;
         trex.velocity.y = 0;
@@ -833,60 +864,37 @@ function spawnObstacles() {
     const tier = CONFIG.SPEED_TIERS[currentTier];
     const spawnRate = tier.spawnRate;
 
-    // Check if enough time has passed and enough distance from last obstacle
-    if (now - lastObstacleTime > spawnRate && (canvasWidth - lastObstacleX) > CONFIG.OBSTACLE_MIN_GAP * scaleFactor) {
-        // Don't spawn if too many obstacles on screen
-        if (obstaclesGroup.length < 4) {
-            createObstacle();
-            lastObstacleTime = now;
-            lastObstacleX = canvasWidth;
-        }
+    distanceSinceObstacle += gameSpeed;
+
+    // Leave room to land and jump again, even at top speed
+    const jumpFrames = 2 * Math.abs(CONFIG.JUMP_FORCE) / CONFIG.GRAVITY;
+    const minGap = Math.max(CONFIG.OBSTACLE_MIN_GAP * scaleFactor, jumpFrames * gameSpeed * 1.2);
+
+    if (now - lastObstacleTime > spawnRate && distanceSinceObstacle > minGap) {
+        createObstacle();
+        lastObstacleTime = now;
+        distanceSinceObstacle = 0;
     }
 }
 
 function createObstacle() {
-    const obstacle = createSprite(canvasWidth + 20, getGroundY() - 5);
-
-    // Random obstacle type (weighted)
+    // Bigger cactus groups are a little more common
     const rand = random();
-    let imgIndex, yOffset = 0, colliderHeight, colliderWidth, colliderYOffset = 0;
+    let imgIndex;
+    if (rand < 0.15) imgIndex = 0;
+    else if (rand < 0.3) imgIndex = 1;
+    else if (rand < 0.45) imgIndex = 2;
+    else if (rand < 0.6) imgIndex = 3;
+    else if (rand < 0.8) imgIndex = 4;
+    else imgIndex = 5;
 
-    if (rand < 0.15) { // Small cactus (1)
-        imgIndex = 0;
-        colliderWidth = 16; colliderHeight = 35;
-    } else if (rand < 0.3) { // Large cactus (2)
-        imgIndex = 1;
-        colliderWidth = 24; colliderHeight = 50;
-    } else if (rand < 0.45) { // Double cactus (3)
-        imgIndex = 2;
-        colliderWidth = 32; colliderHeight = 50;
-    } else if (rand < 0.6) { // Triple cactus (4)
-        imgIndex = 3;
-        colliderWidth = 48; colliderHeight = 50;
-    } else if (rand < 0.8) { // Bird (5) - flies at different heights
-        imgIndex = 4;
-        colliderWidth = 46; colliderHeight = 38;
-        // Birds can be at 3 different heights
-        const birdHeight = floor(random(3));
-        if (birdHeight === 0) yOffset = -20;      // High
-        else if (birdHeight === 1) yOffset = -5;   // Medium
-        else yOffset = 10;                          // Low (ground level)
-        colliderYOffset = yOffset;
-    } else { // Pterodactyl (6) - larger bird
-        imgIndex = 5;
-        colliderWidth = 52; colliderHeight = 42;
-        const birdHeight = floor(random(2));
-        yOffset = birdHeight === 0 ? -25 : 0;
-        colliderYOffset = yOffset;
-    }
-
-    obstacle.addImage(obstacleImages[imgIndex]);
-    obstacle.scale = 0.5 * scaleFactor;
+    const img = obstacleImages[imgIndex];
+    const obstacleScale = 0.5 * scaleFactor;
+    const obstacle = createSprite(canvasWidth + img.width * obstacleScale / 2, getGroundY() - img.height * obstacleScale / 2);
+    obstacle.addImage(img);
+    obstacle.scale = obstacleScale;
     obstacle.velocity.x = -gameSpeed;
-    obstacle.position.y += yOffset;
-
-    // Set proper collider
-    obstacle.setCollider("rectangle", 0, colliderYOffset, colliderWidth, colliderHeight);
+    obstacle.setCollider("rectangle", 0, 0, img.width * CONFIG.HITBOX_RATIO, img.height * CONFIG.HITBOX_RATIO);
 
     obstacle.lifetime = (canvasWidth + 100) / gameSpeed + 20;
     obstaclesGroup.add(obstacle);
@@ -1030,21 +1038,21 @@ function drawMenu(colors) {
     textFont('monospace');
     textSize(48 * scaleFactor);
     fill(colors.fgDark);
-    text('T-REX RUNNER', canvasWidth / 2, canvasHeight / 2 - 80);
+    text('T-REX RUNNER', canvasWidth / 2, canvasHeight * 0.14);
 
     textSize(16 * scaleFactor);
     fill(colors.fg);
-    text('Enhanced Edition', canvasWidth / 2, canvasHeight / 2 - 40);
+    text('Enhanced Edition', canvasWidth / 2, canvasHeight * 0.26);
 
     // High score display
     textSize(18 * scaleFactor);
     fill(colors.uiAccent);
-    text(`BEST: ${highScore}`, canvasWidth / 2, canvasHeight / 2 + 10);
+    text(`BEST: ${highScore}`, canvasWidth / 2, canvasHeight * 0.35);
 
     // Stats
     textSize(12 * scaleFactor);
     fill(colors.fg);
-    text(`Games Played: ${stats.gamesPlayed}  |  Total Jumps: ${stats.totalJumps}`, canvasWidth / 2, canvasHeight / 2 + 40);
+    text(`Games Played: ${stats.gamesPlayed}  |  Total Jumps: ${stats.totalJumps}`, canvasWidth / 2, canvasHeight * 0.43);
     pop();
 
     // Instructions
@@ -1057,14 +1065,12 @@ function drawInstructions(colors) {
     textSize(14 * scaleFactor);
     fill(colors.fg);
 
-    const startY = canvasHeight / 2 + 80;
+    const startY = canvasHeight * 0.72;
     const lineHeight = 22 * scaleFactor;
 
     const instructions = [
-        'SPACE / ↑ / W / TAP — Jump',
-        '↓ / S — Duck (hold)',
-        'P / ESC — Pause',
-        'H — Toggle Hitboxes'
+        'Jump: SPACE / ↑ / W / tap      Duck: ↓ / S (hold)',
+        'Pause: P / ESC      Show hitboxes: H'
     ];
 
     instructions.forEach((inst, i) => {
@@ -1194,24 +1200,25 @@ function drawPauseOverlay(colors) {
 }
 
 function drawGameOver(colors) {
-    // Game over and restart sprites are drawn automatically
-    // Add extra info
+    drawSprite(gameOver);
+    drawSprite(restart);
+
     push();
     textAlign(CENTER, CENTER);
     textFont('monospace');
     textSize(16 * scaleFactor);
     fill(colors.fg);
-    text(`Score: ${floor(score)}`, canvasWidth / 2, canvasHeight / 2 + 90);
+    text(`Score: ${floor(score)}`, canvasWidth / 2, canvasHeight * 0.53);
 
     if (score >= highScore && score > 0) {
         fill(colors.uiAccent);
         textSize(18 * scaleFactor);
-        text('NEW HIGH SCORE!', canvasWidth / 2, canvasHeight / 2 + 120);
+        text('NEW HIGH SCORE!', canvasWidth / 2, canvasHeight * 0.62);
     }
 
     textSize(12 * scaleFactor);
     fill(colors.fg);
-    text('Click RESTART or press SPACE', canvasWidth / 2, canvasHeight / 2 + 160);
+    text('Click RESTART or press SPACE', canvasWidth / 2, canvasHeight * 0.95);
     pop();
 }
 
@@ -1220,34 +1227,20 @@ function drawHitboxes() {
     strokeWeight(2);
     noFill();
 
-    // T-Rex hitbox
-    if (trex.collider) {
-        const c = trex.collider;
-        const x = trex.position.x + c.offset.x;
-        const y = trex.position.y + c.offset.y;
-        rect(x - c.width/2, y - c.height/2, c.width, c.height);
-    }
-
-    // Obstacle hitboxes
-    for (let obs of obstaclesGroup) {
-        if (obs.collider) {
-            const c = obs.collider;
-            const x = obs.position.x + c.offset.x;
-            const y = obs.position.y + c.offset.y;
-            rect(x - c.width/2, y - c.height/2, c.width, c.height);
-        }
-    }
-
-    // Ground hitbox
-    if (invisibleGround.collider) {
-        const c = invisibleGround.collider;
-        const x = invisibleGround.position.x + c.offset.x;
-        const y = invisibleGround.position.y + c.offset.y;
-        stroke(0, 255, 0);
-        rect(x - c.width/2, y - c.height/2, c.width, c.height);
+    drawHitbox(trex);
+    for (const obs of obstaclesGroup) {
+        drawHitbox(obs);
     }
 
     noStroke();
+}
+
+function drawHitbox(sprite) {
+    if (!sprite.collider) return;
+    // Collider sizes are stored before the sprite's scale is applied
+    const w = sprite.collider.width * sprite.scale;
+    const h = sprite.collider.height * sprite.scale;
+    rect(sprite.position.x - w / 2, sprite.position.y - h / 2, w, h);
 }
 
 // ============================================================================
@@ -1256,6 +1249,7 @@ function drawHitboxes() {
 function keyPressed() {
     keys[keyCode] = true;
     keys[key] = true;
+    if (gameState === STATE.PLAYING && [32, 38, 87].includes(keyCode)) jumpQueued = true;
 
     // Global shortcuts
     if (key === 'h' || key === 'H') {
@@ -1305,30 +1299,19 @@ function touchStarted() {
         event.preventDefault();
     }
 
+    // Buttons handle their own touches
+    if (event.target.tagName === 'BUTTON') return false;
+
     touchStartX = mouseX;
     touchStartY = mouseY;
 
     // Handle touch for jump/duck
     if (gameState === STATE.PLAYING) {
-        const isOnGround = trex.position.y >= getGroundY() - currentConfig.TREX_HEIGHT / 2 - 1;
-
-        // Tap on upper half = jump, lower half = duck
+        // Tap on upper half = jump, lower half = duck (handled like the keys in handleInput)
         if (mouseY < canvasHeight / 2) {
-            if (isOnGround && !trex.isDucking) {
-                trex.velocity.y = CONFIG.JUMP_FORCE * scaleFactor;
-                trex.isJumping = true;
-                playSound('jump');
-                createJumpParticles();
-                stats.totalJumps++;
-            }
+            jumpQueued = true;
         } else {
-            if (isOnGround && !trex.isJumping) {
-                trex.isDucking = true;
-                trex.changeAnimation("ducking");
-                trex.setCollider("rectangle", 0, 5, currentConfig.TREX_DUCK_WIDTH, currentConfig.TREX_DUCK_HEIGHT);
-                stats.totalDucks++;
-                createDuckParticles();
-            }
+            keys[83] = true;
         }
     } else if (gameState === STATE.MENU) {
         startGame();
@@ -1345,11 +1328,7 @@ function touchStarted() {
 
 function touchEnded() {
     // Stop ducking on touch end
-    if (trex.isDucking) {
-        trex.isDucking = false;
-        trex.changeAnimation("running");
-        trex.setCollider("rectangle", 0, 0, currentConfig.TREX_WIDTH, currentConfig.TREX_HEIGHT);
-    }
+    keys[83] = false;
     return false;
 }
 
@@ -1363,23 +1342,6 @@ function mousePressed() {
         const d = dist(mouseX, mouseY, restart.position.x, restart.position.y);
         if (d < restart.width * restart.scale / 2) {
             resetGame();
-        }
-    }
-
-    // Handle pause button click
-    if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
-        const pauseBtn = document.getElementById('pause-btn');
-        if (pauseBtn && pauseBtn.style.display !== 'none') {
-            const rect = pauseBtn.getBoundingClientRect();
-            const container = document.getElementById('game-container');
-            const cRect = container.getBoundingClientRect();
-            const x = mouseX - cRect.left;
-            const y = mouseY - cRect.top;
-
-            if (x >= rect.left - cRect.left && x <= rect.right - cRect.left &&
-                y >= rect.top - cRect.top && y <= rect.bottom - cRect.top) {
-                togglePause();
-            }
         }
     }
 }
@@ -1402,13 +1364,8 @@ function windowResized() {
     if (invisibleGround) {
         invisibleGround.position.y = getGroundY() + currentConfig.GROUND_HEIGHT / 2 + 5;
     }
-    if (gameOver) {
-        gameOver.position.x = canvasWidth / 2;
-        gameOver.position.y = canvasHeight / 2 - 30;
-    }
-    if (restart) {
-        restart.position.x = canvasWidth / 2;
-        restart.position.y = canvasHeight / 2 + 30;
+    if (gameOver && restart) {
+        layoutGameOver();
     }
 }
 

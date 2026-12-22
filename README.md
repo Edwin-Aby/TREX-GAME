@@ -8,9 +8,9 @@ An advanced, feature-rich clone of Chrome's famous offline dinosaur game, built 
 
 ### Core Gameplay
 - **Smooth T-Rex Animation** — Running, ducking, and collision states
-- **Procedural Obstacles** — 6 unique obstacle types (cacti, birds, pterodactyls) with weighted spawning
+- **Procedural Obstacles** — 6 cactus types with weighted spawning
 - **Physics-Based Jumping** — Gravity, variable jump height, and realistic landing
-- **Ducking Mechanic** — Hold ↓ or S to duck under flying obstacles
+- **Ducking Mechanic** — Hold ↓ or S to duck (no flying obstacles yet, so jumping is what saves you)
 - **Progressive Difficulty** — 7 difficulty tiers that increase speed and spawn rate based on score
 
 ### Visual Polish
