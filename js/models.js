@@ -23,18 +23,28 @@
         [[0, 0, -1], [[1, 0, -1], [-1, 0, -1], [-1, 1, -1], [1, 1, -1]]]
     ];
 
+    /** One colour per corner of every box. swap: optional Map of colours to replace. */
+    function boxColours(boxes, swap) {
+        const col = [], c = new THREE.Color();
+        for (const box of boxes) {
+            c.setHex(swap?.get(box[6]) ?? box[6]);
+            for (const [, corners] of FACES) for (const [, sy] of corners) {
+                const shade = sy ? 1 : 0.78; // darker towards the bottom, for soft depth
+                col.push(c.r * shade, c.g * shade, c.b * shade);
+            }
+        }
+        return new THREE.BufferAttribute(new Float32Array(col), 3);
+    }
+
     /** Merge boxes [centreX, bottomY, centreZ, width, height, depth, colour] into one geometry. */
     function vox(boxes) {
-        const pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
-        for (const [x, y, z, w, h, d, hex] of boxes) {
-            c.setHex(hex);
+        const pos = [], nor = [], idx = [];
+        for (const [x, y, z, w, h, d] of boxes) {
             for (const [n, corners] of FACES) {
                 const base = pos.length / 3;
                 for (const [sx, sy, sz] of corners) {
                     pos.push(x + sx * w / 2, y + sy * h, z + sz * d / 2);
                     nor.push(...n);
-                    const shade = sy ? 1 : 0.78; // darker towards the bottom, for soft depth
-                    col.push(c.r * shade, c.g * shade, c.b * shade);
                 }
                 idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
             }
@@ -42,7 +52,7 @@
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
         g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
-        g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
+        g.setAttribute('color', boxColours(boxes));
         g.setIndex(idx);
         return g;
     }
@@ -60,11 +70,29 @@
     }
     const solid = litMaterial();
 
-    function part(parent, x, y, z, boxes) {
+    /** The dino's own material: pure magenta areas become a moving rainbow (see outfits.js). */
+    const clock = { value: 0 };
+    const dinoMaterial = litMaterial();
+    const addGlow = dinoMaterial.onBeforeCompile;
+    dinoMaterial.onBeforeCompile = shader => {
+        addGlow(shader);
+        shader.uniforms.uClock = clock;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform float uClock;')
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                if (vColor.r > 0.2 && vColor.g < 0.01 && abs(vColor.r - vColor.b) < 0.01) {
+                    float hue = vPlace.x * 0.28 + vPlace.y * 0.16 - uClock * 0.45;
+                    diffuseColor.rgb = (0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.67, 0.33)))) * vColor.r;
+                }`);
+    };
+
+    function part(parent, x, y, z, boxes, material = solid) {
         const pivot = new THREE.Group();
         pivot.position.set(x, y, z);
-        const mesh = new THREE.Mesh(vox(boxes), solid);
+        const mesh = new THREE.Mesh(vox(boxes), material);
         mesh.castShadow = true;
+        mesh.userData.boxes = boxes;
         pivot.add(mesh);
         parent.add(pivot);
         return pivot;
@@ -74,16 +102,16 @@
     const G = 0x74e03a, GD = 0x3fb62e, GL = 0xb4f56b, BELLY = 0xfff0b8, SPIKE = 0xff8a3d, WHITE = 0xffffff, INK = 0x1b1b2f, CLAW = 0xfff6dd, PINK = 0xff6b8a;
 
     function buildDino() {
-        const root = new THREE.Group(), body = new THREE.Group();
+        const root = new THREE.Group(), body = new THREE.Group(), bit = (...where) => part(...where, dinoMaterial);
         root.add(body);
-        const torso = part(body, 0, 0.98, 0, [
+        const torso = bit(body, 0, 0.98, 0, [
             [0, -0.2, 0, 0.98, 0.72, 0.74, G], [0.02, -0.3, 0, 0.78, 0.12, 0.6, BELLY], [0.4, -0.12, 0, 0.3, 0.6, 0.6, BELLY],
             [0.36, 0.42, 0, 0.5, 0.42, 0.56, G], [0.6, 0.36, 0, 0.12, 0.44, 0.42, BELLY],
             [-0.3, 0.52, 0, 0.18, 0.18, 0.14, SPIKE], [0, 0.52, 0, 0.2, 0.24, 0.14, SPIKE],
             [-0.18, 0.18, 0.38, 0.2, 0.16, 0.03, GD], [0.14, 0.3, 0.38, 0.14, 0.12, 0.03, GD],
             [-0.18, 0.18, -0.38, 0.2, 0.16, 0.03, GD], [0.14, 0.3, -0.38, 0.14, 0.12, 0.03, GD]
         ]);
-        const head = part(torso, 0.42, 0.8, 0, [
+        const head = bit(torso, 0.42, 0.8, 0, [
             [0.08, 0, 0, 0.72, 0.58, 0.72, G], [0.62, 0.02, 0, 0.48, 0.36, 0.62, G], [0.62, 0.38, 0, 0.4, 0.05, 0.5, GL],
             [0.06, 0.58, 0, 0.5, 0.05, 0.5, GL], [0.81, 0.3, 0.17, 0.08, 0.06, 0.08, INK], [0.81, 0.3, -0.17, 0.08, 0.06, 0.08, INK],
             [-0.12, 0.58, 0, 0.18, 0.2, 0.14, SPIKE], [-0.32, 0.24, 0, 0.14, 0.24, 0.14, SPIKE],
@@ -91,29 +119,42 @@
             [0.72, -0.05, -0.26, 0.09, 0.09, 0.06, WHITE], [0.52, -0.05, -0.28, 0.09, 0.09, 0.06, WHITE],
             [0.38, 0.08, 0.34, 0.14, 0.1, 0.06, PINK], [0.38, 0.08, -0.34, 0.14, 0.1, 0.06, PINK]
         ]);
-        const jaw = part(head, 0.02, 0, 0, [[0.36, -0.2, 0, 0.8, 0.17, 0.56, GL], [0.42, -0.05, 0, 0.6, 0.03, 0.34, PINK]]);
-        const eyes = part(head, 0.2, 0.36, 0, [-1, 1].flatMap(s => [
+        const jaw = bit(head, 0.02, 0, 0, [[0.36, -0.2, 0, 0.8, 0.17, 0.56, GL], [0.42, -0.05, 0, 0.6, 0.03, 0.34, PINK]]);
+        const eyes = bit(head, 0.2, 0.36, 0, [-1, 1].flatMap(s => [
             [0, -0.1, s * 0.37, 0.28, 0.28, 0.05, WHITE], [0.05, -0.06, s * 0.4, 0.15, 0.2, 0.04, INK], [0.09, 0.06, s * 0.425, 0.05, 0.06, 0.02, WHITE]
         ]));
-        const lids = part(head, 0.2, 0.36, 0, [-1, 1].map(s => [0, -0.02, s * 0.4, 0.3, 0.06, 0.05, GD]));
-        const deadEyes = part(head, 0.2, 0.36, 0, [-1, 1].map(s => [0, -0.1, s * 0.37, 0.28, 0.28, 0.05, WHITE]));
+        const lids = bit(head, 0.2, 0.36, 0, [-1, 1].map(s => [0, -0.02, s * 0.4, 0.3, 0.06, 0.05, GD]));
+        const deadEyes = bit(head, 0.2, 0.36, 0, [-1, 1].map(s => [0, -0.1, s * 0.37, 0.28, 0.28, 0.05, WHITE]));
         for (const s of [-1, 1]) for (const r of [-1, 1]) {
-            const bar = part(deadEyes, 0, 0.04, s * 0.41, [[0, -0.17, 0, 0.07, 0.34, 0.04, 0xe8304f]]);
+            const bar = bit(deadEyes, 0, 0.04, s * 0.41, [[0, -0.17, 0, 0.07, 0.34, 0.04, 0xe8304f]]);
             bar.rotation.z = r * Math.PI / 4;
         }
-        const tail1 = part(torso, -0.42, 0.14, 0, [[-0.24, -0.26, 0, 0.56, 0.5, 0.54, G], [-0.2, 0.24, 0, 0.18, 0.18, 0.12, SPIKE]]);
-        const tail2 = part(tail1, -0.48, -0.02, 0, [[-0.2, -0.18, 0, 0.5, 0.34, 0.38, G], [-0.16, 0.16, 0, 0.16, 0.14, 0.1, SPIKE]]);
-        const tail3 = part(tail2, -0.42, 0, 0, [[-0.18, -0.11, 0, 0.42, 0.2, 0.22, GD]]);
+        const tail1 = bit(torso, -0.42, 0.14, 0, [[-0.24, -0.26, 0, 0.56, 0.5, 0.54, G], [-0.2, 0.24, 0, 0.18, 0.18, 0.12, SPIKE]]);
+        const tail2 = bit(tail1, -0.48, -0.02, 0, [[-0.2, -0.18, 0, 0.5, 0.34, 0.38, G], [-0.16, 0.16, 0, 0.16, 0.14, 0.1, SPIKE]]);
+        const tail3 = bit(tail2, -0.42, 0, 0, [[-0.18, -0.11, 0, 0.42, 0.2, 0.22, GD]]);
         const side = s => {
-            const arm = part(torso, 0.56, 0.34, s * 0.32, [[0.1, -0.12, 0, 0.3, 0.15, 0.14, GD], [0.28, -0.2, 0, 0.1, 0.14, 0.14, CLAW]]);
-            const thigh = part(body, -0.05, 0.98, s * 0.27, [[0, -0.48, 0, 0.42, 0.6, 0.3, s > 0 ? G : GD]]);
-            const shin = part(thigh, 0, -0.44, 0, [
+            const arm = bit(torso, 0.56, 0.34, s * 0.32, [[0.1, -0.12, 0, 0.3, 0.15, 0.14, GD], [0.28, -0.2, 0, 0.1, 0.14, 0.14, CLAW]]);
+            const thigh = bit(body, -0.05, 0.98, s * 0.27, [[0, -0.48, 0, 0.42, 0.6, 0.3, s > 0 ? G : GD]]);
+            const shin = bit(thigh, 0, -0.44, 0, [
                 [-0.02, -0.44, 0, 0.24, 0.48, 0.24, GD], [0.1, -0.54, 0, 0.48, 0.14, 0.32, G],
                 [0.36, -0.54, 0.1, 0.09, 0.09, 0.08, CLAW], [0.36, -0.54, -0.1, 0.09, 0.09, 0.08, CLAW]
             ]);
             return { arm, thigh, shin };
         };
         return { root, body, torso, head, jaw, eyes, lids, deadEyes, tail: [tail1, tail2, tail3], legs: [side(1), side(-1)] };
+    }
+
+    /** Repaint the dino and swap its hat. outfit: { body, spikes, hat } from outfits.js */
+    function dressDino(dino, { body, spikes, hat }) {
+        const swap = new Map([[G, body.main], [GD, body.dark], [GL, body.light], [BELLY, body.belly], [SPIKE, spikes.main]]);
+        if (dino.hat) { dino.hat.removeFromParent(); dino.hat.geometry.dispose(); dino.hat = null; }
+        dino.root.traverse(mesh => {
+            if (mesh.userData.boxes) mesh.geometry.setAttribute('color', boxColours(mesh.userData.boxes, swap));
+        });
+        if (!hat.boxes.length) return;
+        dino.hat = new THREE.Mesh(vox(hat.boxes), solid);
+        dino.hat.castShadow = true;
+        dino.head.add(dino.hat);
     }
 
     // ---------------------------------------------------------------- flyer
@@ -202,5 +243,5 @@
         return { root, letters, width: 36, height: 13 };
     }
 
-    T.models = { vox, solid, litMaterial, glow, buildDino, buildPtero, buildTitle, obstacles, scenery, items };
+    T.models = { vox, solid, litMaterial, glow, clock, buildDino, dressDino, buildPtero, buildTitle, obstacles, scenery, items };
 })();

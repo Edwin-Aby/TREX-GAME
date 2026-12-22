@@ -13,6 +13,7 @@
             this.squashSpeed = 0;
             this.time = 0;
             this.fall = 0;
+            this.big = 0;         // 0 = normal, 1 = full MEGA REX size
             this.shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 1), new THREE.MeshLambertMaterial({
                 color: 0x59c8ff, emissive: 0x2b8fff, emissiveIntensity: 0.5, transparent: true, opacity: 0.28, flatShading: true, depthWrite: false
             }));
@@ -26,11 +27,15 @@
         }
 
         kick(amount) { this.squashSpeed = amount; }
+        dress(outfit) { T.models.dressDino(this, outfit); }
 
-        /** s: { y, vy, grounded, ducking, speed, dead, shield, blink } */
+        /** s: { y, vy, grounded, ducking, speed, dead, shield, blink, mega } */
         update(dt, s) {
             this.time += dt;
             const { legs, tail, torso, head, jaw, body } = this, t = this.time;
+            T.models.clock.value = t;
+            this.big = ease(this.big, s.mega ? 1 : 0, 7, dt);
+            this.root.scale.setScalar(1 + this.big * T.config.mega.scale);
             this.crouch = ease(this.crouch, s.ducking && !s.dead ? 1 : 0, 26, dt);
             this.air = ease(this.air, s.grounded ? 0 : 1, 20, dt);
             this.squashSpeed += (-this.squash * 420 - this.squashSpeed * 19) * dt;
@@ -54,7 +59,7 @@
             torso.rotation.y = Math.sin(p) * 0.07 * run;
             head.rotation.z = 0.06 + c * 0.4 - lean * 0.6 - wave * 0.05 * run;
             head.position.set(0.42 + c * 0.34, 0.8 - c * 0.42, 0);
-            jaw.rotation.z = -0.1 - a * 0.32 - (s.dead ? 0.35 : 0) - Math.max(0, wave) * 0.05;
+            jaw.rotation.z = -0.1 - a * 0.32 - (s.dead ? 0.35 : 0) - this.big * 0.2 - Math.max(0, wave) * 0.05;
             tail.forEach((seg, i) => {
                 seg.rotation.y = Math.sin(p - i * 0.8) * (0.16 + i * 0.05);
                 seg.rotation.z = -0.07 * i + Math.sin(p * 2 - i) * 0.07 - lean * 0.7 + c * 0.16;
@@ -73,7 +78,7 @@
             this.shield.visible = s.shield;
             this.shield.rotation.set(t * 0.7, t, 0);
             this.shield.scale.setScalar(1 + Math.sin(t * 5) * 0.03);
-            this.blob.scale.setScalar(Math.max(0.35, 1 - s.y * 0.16));
+            this.blob.scale.setScalar(Math.max(0.35, 1 - s.y * 0.16) * this.root.scale.x);
         }
     };
 })();

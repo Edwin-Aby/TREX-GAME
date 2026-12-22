@@ -24,6 +24,9 @@
             this.best = parseInt(store.get('trexHighScore', '0'), 10) || 0;
             this.state = 'menu';
             this.held = { jump: false, duck: false };
+            this.duckers = new Set(); // what is holding duck right now: key, swipe or button
+            this.styleBlend = 0; // 1 = dress-up screen
+            this.mouth = new THREE.Vector3();
             this.shake = 0;
             this.menuBlend = 1; // 1 = close-up menu camera, 0 = running camera
             this.look = new THREE.Vector3();
@@ -32,6 +35,9 @@
             this.buildPools();
             this.title = T.models.buildTitle();
             this.camera.add(this.title.root);
+            this.wardrobe = new T.Wardrobe(store, outfit => this.dino.dress(outfit));
+            this.wardrobe.onBuy = () => { T.audio.power(); this.confetti(); };
+            this.setSide(store.get('trexDuckSide', 'left'));
             this.reset();
             this.bindInput();
             T.audio.setMuted(store.get('trexMuted', '0') === '1');
@@ -81,6 +87,10 @@
             this.coins = [];
             this.distance = 0;
             this.coinCount = 0;
+            this.bonus = 0;
+            this.charge = 0;
+            this.mega = 0;
+            this.fireTimer = 0;
             this.score = 0;
             this.speed = C.speed.start;
             this.nextObstacle = C.firstObstacle;
@@ -90,7 +100,7 @@
             this.grounded = true;
             this.sinceGround = 0;
             this.jumpWanted = 0;
-            this.ducking = false;
+            this.ducking = this.dive = this.hadDuck = false;
             this.hasShield = false;
             this.magnet = 0;
             this.safe = 0;
@@ -122,7 +132,7 @@
         togglePause() {
             if (this.state === 'playing') {
                 this.setState('paused');
-                this.held.duck = this.held.jump = false;
+                this.letGo();
                 T.audio.stopMusic();
             } else if (this.state === 'paused') {
                 T.audio.unlock();
@@ -131,8 +141,39 @@
             }
         }
 
+        openStyle() {
+            if (this.state === 'over') this.reset();
+            this.setState('style');
+            this.wardrobe.refresh(true);
+        }
+
+        closeStyle() {
+            this.wardrobe.close();
+            this.setState('menu');
+        }
+
+        /** Which thumb ducks. ROAR always sits on the other side. */
+        setSide(side) {
+            this.side = side === 'right' ? 'right' : 'left';
+            document.body.dataset.side = this.side;
+            $('swap').textContent = `DUCK BUTTON: ${this.side.toUpperCase()}`;
+        }
+
         // ------------------------------------------------------------ input
+        /** Duck stays on until every key and finger holding it has let go. */
+        duck(source, on) {
+            if (on) this.duckers.add(source); else this.duckers.delete(source);
+            this.held.duck = this.duckers.size > 0;
+        }
+
+        letGo() {
+            this.duckers.clear();
+            this.held.jump = this.held.duck = false;
+            $('duck').classList.remove('down');
+        }
+
         press() {
+            if (this.state === 'style') return;
             T.audio.unlock();
             if (this.state === 'menu') this.start();
             else if (this.state === 'over') { if (this.deadFor > 1.1) this.start(); }
@@ -146,13 +187,15 @@
                 const onButton = document.activeElement?.tagName === 'BUTTON' && ['Space', 'Enter'].includes(e.code);
                 if (onButton) return; // the browser presses the focused button itself
                 if (JUMP.includes(e.code) || (e.code === 'Enter' && this.state !== 'playing')) { e.preventDefault(); if (!e.repeat) this.press(); }
-                else if (DUCK.includes(e.code)) { e.preventDefault(); this.held.duck = true; }
+                else if (DUCK.includes(e.code)) { e.preventDefault(); this.duck('key', true); }
+                else if (e.code === 'KeyR' && !e.repeat) this.roar();
+                else if (e.code === 'Escape' && this.state === 'style') this.closeStyle();
                 else if (['KeyP', 'Escape'].includes(e.code) && !e.repeat) this.togglePause();
                 else if (e.code === 'KeyM' && !e.repeat) this.toggleMute();
             });
             addEventListener('keyup', e => {
                 if (JUMP.includes(e.code)) this.held.jump = false;
-                if (DUCK.includes(e.code)) this.held.duck = false;
+                if (DUCK.includes(e.code)) this.duck('key', false);
             });
 
             // Touch and mouse: tap = jump, swipe down and hold = duck
@@ -166,19 +209,26 @@
             });
             addEventListener('pointermove', e => {
                 if (e.pointerId === finger && this.state === 'playing' && e.clientY - startY > 26) {
-                    this.held.duck = true;
+                    this.duck('swipe', true);
                     this.held.jump = false;
                     this.jumpWanted = 0;
                 }
             });
-            const lift = e => { if (e.pointerId === finger) { finger = null; this.held.jump = false; this.held.duck = false; } };
+            const lift = e => { if (e.pointerId === finger) { finger = null; this.held.jump = false; this.duck('swipe', false); } };
             addEventListener('pointerup', lift);
             addEventListener('pointercancel', lift);
 
+            // The button keeps hold of the finger that pressed it, so sliding off does not let go
             const duck = $('duck');
-            const duckOff = () => { this.held.duck = false; duck.classList.remove('down'); };
-            duck.addEventListener('pointerdown', e => { e.preventDefault(); this.held.duck = true; duck.classList.add('down'); });
-            for (const type of ['pointerup', 'pointercancel', 'pointerleave']) duck.addEventListener(type, duckOff);
+            duck.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                duck.setPointerCapture(e.pointerId);
+                this.duck('button', true);
+                duck.classList.add('down');
+                navigator.vibrate?.(12);
+            });
+            for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) duck.addEventListener(type, () => { this.duck('button', false); duck.classList.remove('down'); });
+            $('roar').addEventListener('pointerdown', e => { e.preventDefault(); this.roar(); });
 
             const click = (id, action) => $(id).addEventListener('click', () => { $(id).blur(); T.audio.unlock(); action(); });
             click('play', () => this.start());
@@ -186,10 +236,15 @@
             click('resume', () => this.togglePause());
             click('pause', () => this.togglePause());
             click('mute', () => this.toggleMute());
+            click('roar', () => this.roar());
+            click('style-open', () => this.openStyle());
+            click('style-again', () => this.openStyle());
+            click('style-back', () => this.closeStyle());
+            click('swap', () => { this.setSide(this.side === 'left' ? 'right' : 'left'); store.set('trexDuckSide', this.side); });
 
             addEventListener('contextmenu', e => e.preventDefault());
             addEventListener('resize', () => this.resize());
-            addEventListener('blur', () => { this.held.jump = this.held.duck = false; });
+            addEventListener('blur', () => this.letGo());
             document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.togglePause(); });
         }
 
@@ -274,6 +329,7 @@
         // ------------------------------------------------------------ rules
         jump() {
             this.vy = C.jump.velocity;
+            this.dive = false;
             this.grounded = false;
             this.sinceGround = 1;
             this.sinceJump = 0;
@@ -286,12 +342,13 @@
         move(dt) {
             const j = C.jump;
             this.jumpWanted -= dt;
+            if (this.held.duck !== this.hadDuck) this.dive = this.hadDuck = this.held.duck; // only a new press dives, so jumping while holding DUCK still works
             this.sinceGround = this.grounded ? 0 : this.sinceGround + dt;
             if (this.jumpWanted > 0 && this.sinceGround < j.coyote) this.jump();
             if (!this.grounded) {
                 this.sinceJump += dt;
                 if (!this.held.jump && this.sinceJump > j.minHold && this.vy > j.releaseVelocity) this.vy = j.releaseVelocity;
-                this.vy -= j.gravity * (this.held.duck ? j.fastFall : 1) * dt;
+                this.vy -= j.gravity * (this.dive ? j.fastFall : 1) * dt;
                 this.y += this.vy * dt;
                 if (this.y <= 0) {
                     this.y = 0;
@@ -320,6 +377,7 @@
             this.move(dt);
             this.magnet = Math.max(0, this.magnet - dt);
             this.safe = Math.max(0, this.safe - dt);
+            if (this.mega > 0) this.rampage(dt);
             this.streakTime -= dt;
             if (this.streakTime <= 0) this.streak = 0;
 
@@ -327,7 +385,7 @@
             for (const p of this.pickups) p.x -= dx;
             this.gatherTreats(dt, dx);
             for (const o of this.obstacles) {
-                if (this.safe > 0 || o.gone || !this.hits(o)) continue;
+                if (this.safe > 0 || this.mega > 0 || o.gone || !this.hits(o)) continue;
                 if (!this.hasShield) { this.die(); return; }
                 this.breakShield(o);
             }
@@ -341,7 +399,7 @@
         }
 
         gatherTreats(dt, dx) {
-            const cx = 0.25, cy = this.y + (this.ducking ? 0.8 : 1.2);
+            const cx = 0.25, cy = this.y + (this.ducking ? 0.8 : 1.2), reach = this.mega > 0 ? 2.2 : 1;
             for (const c of this.coins) {
                 c.x -= dx;
                 if (this.magnet > 0 && c.x < 13 && c.x > -4) {
@@ -350,14 +408,14 @@
                     c.x += (cx - c.x) * k;
                     c.y += (cy - c.y) * k;
                 }
-                if (Math.abs(c.x - cx) < 0.95 && Math.abs(c.y - cy) < 1.45) { c.taken = true; this.collect(c); }
+                if (Math.abs(c.x - cx) < 0.95 * reach && Math.abs(c.y - cy) < 1.45 * reach) { c.taken = true; this.collect(c); }
             }
             for (const p of this.pickups) if (Math.abs(p.x - cx) < 1.2 && this.y < 2.4) { p.taken = true; this.powerUp(p); }
         }
 
         countScore() {
             const before = this.score;
-            this.score = Math.floor(this.distance / C.unitsPerPoint) + this.coinCount * C.coinPoints;
+            this.score = Math.floor(this.distance / C.unitsPerPoint) + this.coinCount * C.coinPoints + this.bonus;
             if (Math.floor(this.score / 100) > Math.floor(before / 100)) { T.audio.milestone(); this.pulse('score'); }
             if (!this.beatBest && this.best > 0 && this.score > this.best) {
                 this.beatBest = true;
@@ -377,6 +435,10 @@
             this.coinCount++;
             this.streak++;
             this.streakTime = 1.2;
+            if (this.mega <= 0 && this.charge < C.mega.coins && ++this.charge === C.mega.coins) {
+                T.audio.ready();
+                this.toast(matchMedia('(pointer: coarse)').matches ? 'TAP ROAR!' : 'PRESS R TO ROAR!');
+            }
             T.audio.coin(this.streak);
             this.effects.burst(6, c.x, c.y, 0, [0xffd23f, 0xfff3b0, 0xff9d14], { power: 3, up: 5, size: 0.15, life: 0.45, drift: 0.3 });
             this.pulse('coins');
@@ -388,6 +450,39 @@
             if (shield) this.hasShield = true; else this.magnet = C.magnetTime;
             this.toast(shield ? 'SHIELD!' : 'COIN MAGNET!');
             this.effects.burst(24, p.x, 1.5, 0, [shield ? 0x35b8ff : 0xff3d55, 0xffffff], { power: 6, up: 7, size: 0.2, life: 0.7, drift: 0.2 });
+        }
+
+        // ------------------------------------------------------------ MEGA REX
+        roar() {
+            if (this.state !== 'playing' || this.mega > 0 || this.charge < C.mega.coins) return;
+            this.charge = 0;
+            this.mega = C.mega.time;
+            this.shake = 1;
+            T.audio.roar();
+            navigator.vibrate?.([60, 40, 120]);
+            this.toast('MEGA REX!');
+            this.effects.burst(50, 0.3, 1.5, 0, [0xff4a1c, 0xffb31f, 0xfff3b0], { power: 11, up: 9, size: 0.3, life: 0.9, drift: 0.2 });
+        }
+
+        /** While giant: breathe fire and smash whatever comes into range. */
+        rampage(dt) {
+            this.mega -= dt;
+            if (this.mega <= 0) { this.mega = 0; this.safe = 1.5; return; } // a moment to shrink safely
+            this.fireTimer -= dt;
+            if (this.fireTimer <= 0) {
+                this.fireTimer = 0.03;
+                const m = this.dino.jaw.getWorldPosition(this.mouth);
+                this.effects.burst(4, m.x + 1.7, m.y, 0, [0xff1a00, 0xff4a00, 0xff8400, 0xffc400], { power: 2.4, up: -7, size: 0.5, life: 0.42, drift: 0, gravity: -6, push: 17 });
+            }
+            for (const o of this.obstacles) {
+                if (o.gone || o.x > C.mega.reach || o.x < -2) continue;
+                o.gone = true;
+                this.bonus += C.mega.points;
+                this.shake = Math.max(this.shake, 0.35);
+                T.audio.smash();
+                this.pulse('score');
+                this.effects.burst(26, o.x, o.kind === 'ptero' ? o.base : 1, 0, [0x3fc46f, 0xff8a1f, 0xffd23f, 0x3a2a2a], { power: 9, up: 11, size: 0.32, life: 0.9, drift: 0.2 });
+            }
         }
 
         breakShield(o) {
@@ -415,9 +510,10 @@
             this.effects.burst(34, 0.8, 1.3, 0, [0xffd23f, 0xff8a3d, 0xffffff, 0x35c46a], { power: 8, up: 9, size: 0.26, life: 1, drift: 0.1 });
             this.record = this.score > this.best;
             if (this.record) { this.best = this.score; store.set('trexHighScore', String(this.best)); }
+            this.wardrobe.earn(this.coinCount);
             $('final').textContent = this.score;
             $('final-best').textContent = $('menu-best').textContent = this.best;
-            $('final-coins').textContent = this.coinCount;
+            $('final-coins').textContent = `+${this.coinCount}`;
             $('record').hidden = !this.record;
         }
 
@@ -464,7 +560,7 @@
             }
             this.dino.update(dt, {
                 y: this.y, vy: this.vy, grounded: this.grounded, ducking: this.ducking, speed, dead: this.state === 'over',
-                shield: this.hasShield, blink: this.state === 'playing' && this.safe > 0
+                shield: this.hasShield, blink: this.state === 'playing' && this.safe > 0, mega: this.mega > 0
             });
         }
 
@@ -472,13 +568,15 @@
         placeCamera(dt) {
             const cam = this.camera, t = this.world.time, tall = 1 - clamp01((cam.aspect - 0.6) / 0.8);
             const rush = calm ? 0 : clamp01((this.speed - C.speed.start) / C.speed.extra), lift = this.y * 0.13;
-            this.menuBlend += ((this.state === 'menu' ? 1 : 0) - this.menuBlend) * (1 - Math.exp(-dt * 3.2));
+            const dressing = this.state === 'style', big = this.dino.big;
+            this.menuBlend += ((this.state === 'menu' || dressing ? 1 : 0) - this.menuBlend) * (1 - Math.exp(-dt * 3.2));
+            this.styleBlend += ((dressing ? 1 : 0) - this.styleBlend) * (1 - Math.exp(-dt * 7));
             const m = this.menuBlend * this.menuBlend * (3 - 2 * this.menuBlend), sway = calm ? 0 : Math.sin(t * 0.35);
             const spot = (wide, upright, menuWide, menuTall) => mix(mix(wide, upright, tall), mix(menuWide, menuTall, tall), m);
             cam.position.set(
-                spot(-5, -10, 7.2 + sway * 1.6, 7.5 + sway),
-                spot(4.9, 6.4, 2.5, 3) + lift * (1 - m),
-                spot(12.6, 3.4, 8.4 - sway * 1.2, 10.5));
+                spot(-5, -10, 7.2 + sway * 1.6, 7.5 + sway) - big * 2,
+                spot(4.9, 6.4, 2.5, 3) + lift * (1 - m) + big * 1.6,
+                spot(12.6, 3.4, 8.4 - sway * 1.2, 10.5) + big * tall * 6.5); // swing out so the fire is not hidden behind the dino
             this.look.set(spot(8.6, 8, 0.2, 0.3), spot(1.9, 1, 1.75, 1.9) + lift * (1 - m), spot(-1.2, -1.2, 0, 0));
             cam.lookAt(this.look);
             if (this.shake > 0.01 && !calm) {
@@ -488,7 +586,10 @@
                 cam.rotation.z += rand(-0.02, 0.02) * this.shake;
             }
             cam.fov = spot(46, 60, 46, 58) + rush * 9 * (1 - m);
-            cam.updateProjectionMatrix();
+            // Slide the picture aside so the dress-up panel never covers the dino
+            const slide = this.styleBlend < 0.002 ? 0 : this.styleBlend, wideScreen = innerWidth > innerHeight;
+            if (slide) cam.setViewOffset(innerWidth, innerHeight, wideScreen ? innerWidth * 0.2 * slide : 0, wideScreen ? 0 : innerHeight * 0.2 * slide, innerWidth, innerHeight);
+            else cam.clearViewOffset(); // both also update the projection
             this.world.dome.position.copy(cam.position);
             this.placeTitle(m, t);
             return rush;
@@ -498,9 +599,9 @@
         placeTitle(m, t) {
             const { root, letters, width, height } = this.title, depth = 12;
             const viewH = 2 * depth * Math.tan(this.camera.fov * Math.PI / 360), viewW = viewH * this.camera.aspect;
-            root.visible = m > 0.02;
+            root.visible = m > 0.02 && this.styleBlend < 0.98;
             root.scale.setScalar(Math.min(viewW * 0.86 / width, viewH * 0.3 / height));
-            root.position.set(0, viewH * (0.31 + (1 - m) * 0.7), -depth);
+            root.position.set(0, viewH * (0.31 + (1 - m) * 0.7 + this.styleBlend), -depth);
             root.rotation.x = -0.12;
             for (const l of letters) {
                 l.position.y = l.userData.y + Math.sin(t * 2.6 - l.userData.phase) * 0.45;
@@ -534,6 +635,12 @@
             set('score', String(this.score).padStart(5, '0'));
             set('best', `BEST ${String(Math.max(this.best, this.score)).padStart(5, '0')}`);
             set('coins', String(this.coinCount));
+            const full = this.charge >= C.mega.coins, roar = $('roar');
+            roar.classList.toggle('ready', full);
+            roar.classList.toggle('active', this.mega > 0);
+            $('roar-fill').style.transform = `scaleY(${this.mega > 0 ? this.mega / C.mega.time : this.charge / C.mega.coins})`;
+            const next = this.obstacles.find(o => !o.gone && o.x > -0.6); // the list is always nearest first
+            $('duck').classList.toggle('now', this.mega <= 0 && next?.level === 'mid' && next.kind === 'ptero' && next.x < this.speed * 0.95);
             $('power-shield').hidden = !this.hasShield;
             $('power-magnet').hidden = this.magnet <= 0;
             $('magnet-bar').style.transform = `scaleX(${this.magnet / C.magnetTime})`;
@@ -550,7 +657,7 @@
         /** Advance by dt seconds. Rules run in small equal steps, so 30, 60 and 120 fps screens all play the same. */
         tick(dt) {
             if (this.state === 'paused') return;
-            let speed = this.state === 'menu' ? 9 : this.speed, visual = dt;
+            let speed = this.state === 'menu' || this.state === 'style' ? 9 : this.speed, visual = dt;
             if (this.state === 'playing') {
                 const n = Math.ceil(dt / 0.009);
                 for (let i = 0; i < n && this.state === 'playing'; i++) this.step(dt / n);

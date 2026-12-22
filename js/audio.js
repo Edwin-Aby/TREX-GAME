@@ -75,6 +75,13 @@
         power() { [60, 64, 67, 72, 76].forEach((n, i) => this.tone(hz(n), hz(n), 0.16, { type: 'triangle', volume: 0.28, delay: i * 0.055 })); },
         newWorld() { [55, 62, 67, 71, 74, 79].forEach((n, i) => this.tone(hz(n), hz(n), 0.5, { type: 'triangle', volume: 0.16, delay: i * 0.07 })); },
         shieldBreak() { this.tone(900, 120, 0.35, { type: 'sawtooth', volume: 0.16 }); this.hiss(0.3, 2600, 0.35); },
+        ready() { [67, 71, 74, 79].forEach((n, i) => this.tone(hz(n), hz(n), 0.12, { volume: 0.12, delay: i * 0.06 })); },
+        roar() {
+            this.tone(190, 48, 1.1, { type: 'sawtooth', volume: 0.34 });
+            this.tone(127, 36, 1.2, { type: 'square', volume: 0.2 });
+            this.hiss(0.4, 420, 0.9);
+        },
+        smash() { this.tone(170, 45, 0.18, { type: 'square', volume: 0.2 }); this.hiss(0.2, 1100, 0.45); },
         crash() { this.tone(300, 38, 0.6, { type: 'sawtooth', volume: 0.28 }); this.hiss(0.38, 500, 0.8); },
 
         startMusic() {

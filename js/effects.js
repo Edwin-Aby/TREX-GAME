@@ -6,7 +6,9 @@
 
     T.Effects = class {
         constructor(scene) {
-            this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ emissive: 0xffffff, emissiveIntensity: 0.12 }), MAX);
+            const cube = T.models.litMaterial();
+            cube.vertexColors = false; // each cube has its own colour instead
+            this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cube, MAX);
             this.mesh.frustumCulled = false;
             this.bits = Array.from({ length: MAX }, () => ({ life: 0 }));
             this.next = 0;
@@ -23,14 +25,14 @@
 
         hide(i) { this.dummy.position.set(0, -500, 0); this.dummy.scale.setScalar(0.001); this.dummy.updateMatrix(); this.mesh.setMatrixAt(i, this.dummy.matrix); }
 
-        /** colours: list of hex numbers or THREE.Color */
-        burst(count, x, y, z, colours, { power = 5, up = 4, size = 0.2, life = 0.7, spread = 0.3, gravity = 16, drift = 1 } = {}) {
+        /** colours: list of hex numbers or THREE.Color. push: extra forward speed */
+        burst(count, x, y, z, colours, { power = 5, up = 4, size = 0.2, life = 0.7, spread = 0.3, gravity = 16, drift = 1, push = 0 } = {}) {
             for (let n = 0; n < count; n++) {
                 const i = this.next, a = rand(0, Math.PI * 2), s = rand(0.3, 1) * power;
                 this.next = (i + 1) % MAX;
                 Object.assign(this.bits[i], {
                     x: x + rand(-spread, spread), y: y + rand(-spread, spread), z: z + rand(-spread, spread),
-                    vx: Math.cos(a) * s, vy: rand(0.3, 1) * up, vz: Math.sin(a) * s, spin: rand(-9, 9), turn: 0,
+                    vx: Math.cos(a) * s + push, vy: rand(0.3, 1) * up, vz: Math.sin(a) * s, spin: rand(-9, 9), turn: 0,
                     size: size * rand(0.6, 1.3), life, full: life * rand(0.8, 1.2), gravity, drift
                 });
                 this.bits[i].life = this.bits[i].full;
