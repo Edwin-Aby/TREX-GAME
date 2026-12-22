@@ -1300,7 +1300,7 @@ function touchStarted() {
     }
 
     // Buttons handle their own touches
-    if (event.target.tagName === 'BUTTON') return false;
+    if (event.target.tagName === 'BUTTON') return; // returning false here cancelled the tap, so START never fired on phones
 
     touchStartX = mouseX;
     touchStartY = mouseY;
@@ -1329,6 +1329,7 @@ function touchStarted() {
 function touchEnded() {
     // Stop ducking on touch end
     keys[83] = false;
+    if (event.target.tagName === 'BUTTON') return; // let the button get its click
     return false;
 }
 

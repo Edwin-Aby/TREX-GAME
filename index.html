@@ -2,23 +2,70 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <meta name="description" content="T-Rex Runner - An enhanced offline dinosaur game with day/night cycle, high scores, and more!">
-    <meta name="theme-color" content="#f7f7f7">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="T-Rex Runner: a colourful 3D dinosaur runner. Jump, duck, grab coins and race through five worlds.">
+    <meta name="theme-color" content="#2f9bff">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title>T-Rex Runner</title>
-    <script src="p5.js"></script>
-    <script src="p5.dom.min.js"></script>
-    <script src="p5.sound.min.js"></script>
-    <script src="p5.play.js"></script>
-    <link rel="stylesheet" type="text/css" href="style.css">
-    <link rel="icon" type="image/png" href="trex1.png">
+    <link rel="icon" type="image/png" href="classic/trex1.png">
+    <link rel="stylesheet" href="style.css">
 </head>
-<body>
-    <div id="game-container">
-        <script src="sketch.js"></script>
+<body data-state="menu">
+    <canvas id="view" aria-hidden="true"></canvas>
+    <div id="stage" aria-hidden="true"></div>
+
+    <div id="hud">
+        <div class="left">
+            <div class="chip"><i class="coin"></i><span id="coins">0</span></div>
+            <div class="chip power shield" id="power-shield" hidden>SHIELD</div>
+            <div class="chip power magnet" id="power-magnet" hidden>MAGNET<b><u id="magnet-bar"></u></b></div>
+        </div>
+        <div class="right">
+            <div id="score">00000</div>
+            <div id="best">BEST 00000</div>
+        </div>
     </div>
-    <div id="credits">
-        <p>Enhanced T-Rex Runner | Inspired by Chrome's Offline Dino Game</p>
+    <div id="toast" role="status"></div>
+
+    <div id="tools">
+        <button id="mute" class="round" type="button"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="on" d="M15 8.5a5 5 0 0 1 0 7M17.6 6a9 9 0 0 1 0 12"/><path class="off" d="m15.5 9.5 5 5m0-5-5 5"/></svg></button>
+        <button id="pause" class="round" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     </div>
+    <button id="duck" type="button" aria-label="Hold to duck"><svg viewBox="0 0 24 24"><path d="M12 19 4 10h5V4h6v6h5z"/></svg>DUCK</button>
+
+    <section id="menu" class="panel" aria-label="T-Rex Runner menu">
+        <button id="play" class="big" type="button">PLAY</button>
+        <p class="bestline">BEST <span id="menu-best">0</span></p>
+        <p class="keys"><kbd>SPACE</kbd> jump <kbd>&darr;</kbd> duck <kbd>P</kbd> pause <kbd>M</kbd> sound</p>
+        <p class="taps">Tap to jump, hold for higher. <br>Swipe down or hold DUCK to duck.</p>
+    </section>
+
+    <section id="paused" class="panel card">
+        <h2>PAUSED</h2>
+        <button id="resume" class="big" type="button">RESUME</button>
+    </section>
+
+    <section id="over" class="panel card">
+        <h2>GAME OVER</h2>
+        <p id="record" hidden>NEW BEST!</p>
+        <p id="final">0</p>
+        <p class="row"><span>BEST <b id="final-best">0</b></span><span><i class="coin"></i><b id="final-coins">0</b></span></p>
+        <button id="again" class="big" type="button">PLAY AGAIN</button>
+    </section>
+
+    <section id="broken" class="panel card">
+        <h2>3D is not available</h2>
+        <p>This browser could not start 3D graphics. Update it or try Chrome, or play the <a href="classic/index.html">classic version</a>.</p>
+    </section>
+
+    <script src="vendor/three.min.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/models.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/effects.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/dino.js"></script>
+    <script src="js/game.js"></script>
 </body>
 </html>
