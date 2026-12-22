@@ -27,6 +27,8 @@ A colourful 3D take on Chrome's offline dinosaur game. It runs in any modern bro
 
 Double-click `index.html`. There is no build step.
 
+**Publishing a change:** raise every `?v=` number in `index.html` first. Phones keep old files for a while, and a new number makes them fetch the new ones.
+
 ## Files
 
 | File | Job |
