@@ -13,6 +13,7 @@ TREX.config = {
     biomeEvery: 200, // points
     powerEvery: [650, 1000], // distance
     magnetTime: 9,
+    closeCall: { gap: 0.35, points: 10 }, // clear something by less than this for a bonus
     mega: { coins: 20, time: 6, reach: 7, points: 10, scale: 1.2 }, // coins to charge ROAR, seconds it lasts, fire range, points per smash, extra size
     curve: 0.0026 // how strongly the world bends away
 };

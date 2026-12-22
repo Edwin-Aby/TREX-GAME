@@ -11,6 +11,9 @@ A colourful 3D take on Chrome's offline dinosaur game. It runs in any modern bro
 - An animated dino that runs, ducks, blinks, wags its tail and squashes when it lands
 - Cacti, rocks and flying pterosaurs: jump the low ones, duck under the middle ones, ignore the high ones
 - MEGA REX: 20 coins charge the ROAR button. Press it to turn giant, breathe fire and smash everything for 6 seconds
+- Missions: three goals at a time that pay coins, with a new one each time you finish one
+- Close calls: clear something by a hair for 10 bonus points
+- Installs like an app on phones, full screen, and works with no internet after the first visit
 - A dress-up screen: 10 body colours, 10 spike colours and 7 hats. Coins you collect unlock the special ones
 - Coins (5 points each), a shield that survives one crash, and a coin magnet
 - Music and sound effects made live by the browser, and a saved best score
@@ -43,6 +46,8 @@ Double-click `index.html`. There is no build step.
 | `js/world.js` | Sky, light, ground, scenery, weather and blending between worlds |
 | `js/dino.js` | The dino's animation |
 | `js/outfits.js` | Dino colours, hats, prices and the dress-up screen |
+| `js/missions.js` | The list of goals and their rewards |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Home screen app and offline play |
 | `js/effects.js` | Dust, sparkles, confetti and speed lines |
 | `js/audio.js` | Music and sound effects |
 | `js/game.js` | Rules, input, camera and main loop |

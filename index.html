@@ -8,9 +8,11 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <title>T-Rex Runner</title>
-    <link rel="icon" type="image/png" href="classic/trex1.png">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <!-- Raise every v= number when you publish a change, so phones do not mix saved old files with new ones -->
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-state="menu">
     <canvas id="view" aria-hidden="true"></canvas>
@@ -28,6 +30,7 @@
         </div>
     </div>
     <div id="toast" role="status"></div>
+    <div id="note" aria-hidden="true"></div>
 
     <div id="tools">
         <button id="mute" class="round" type="button"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="on" d="M15 8.5a5 5 0 0 1 0 7M17.6 6a9 9 0 0 1 0 12"/><path class="off" d="m15.5 9.5 5 5m0-5-5 5"/></svg></button>
@@ -38,14 +41,16 @@
 
     <section id="menu" class="panel" aria-label="T-Rex Runner menu">
         <button id="play" class="big" type="button">PLAY</button>
-        <div class="pair"><button id="style-open" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 2 6.5 4 11l2.500-1V21h11V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0z"/></svg>STYLE</button><span class="chip"><i class="coin"></i><span class="bank">0</span></span></div>
+        <div class="pair"><button id="style-open" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 2 6.5 4 11l2.500-1V21h11V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0z"/></svg>STYLE</button><span class="chip"><i class="coin"></i><span class="bank">0</span></span><button id="install" class="small" type="button" hidden>INSTALL</button></div>
         <p class="bestline">BEST <span id="menu-best">0</span></p>
         <p class="keys"><kbd>SPACE</kbd> jump <kbd>&darr;</kbd> duck <kbd>R</kbd> roar <kbd>P</kbd> pause <kbd>M</kbd> sound</p>
         <p class="taps">Tap to jump, hold for higher. <br>Swipe down or hold DUCK to duck.</p>
+        <ul class="missions" aria-label="Missions"></ul>
     </section>
 
     <section id="paused" class="panel card">
         <h2>PAUSED</h2>
+        <ul class="missions" aria-label="Missions"></ul>
         <button id="resume" class="big" type="button">RESUME</button>
         <button id="swap" class="small" type="button">DUCK BUTTON: LEFT</button>
     </section>
@@ -55,6 +60,7 @@
         <p id="record" hidden>NEW BEST!</p>
         <p id="final">0</p>
         <p class="row"><span>BEST <b id="final-best">0</b></span><span><i class="coin"></i><b id="final-coins">0</b></span></p>
+        <ul class="missions" aria-label="Missions"></ul>
         <button id="again" class="big" type="button">PLAY AGAIN</button>
         <div class="pair"><button id="style-again" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 2 6.5 4 11l2.500-1V21h11V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0z"/></svg>STYLE</button><span class="total"><i class="coin"></i><span class="bank">0</span></span></div>
     </section>
@@ -78,14 +84,15 @@
         <p>This browser could not start 3D graphics. Update it or try Chrome, or play the <a href="classic/index.html">classic version</a>.</p>
     </section>
 
-    <script src="vendor/three.min.js?v=3"></script>
-    <script src="js/config.js?v=3"></script>
-    <script src="js/models.js?v=3"></script>
-    <script src="js/world.js?v=3"></script>
-    <script src="js/effects.js?v=3"></script>
-    <script src="js/audio.js?v=3"></script>
-    <script src="js/dino.js?v=3"></script>
-    <script src="js/outfits.js?v=3"></script>
-    <script src="js/game.js?v=3"></script>
+    <script src="vendor/three.min.js?v=4"></script>
+    <script src="js/config.js?v=4"></script>
+    <script src="js/models.js?v=4"></script>
+    <script src="js/world.js?v=4"></script>
+    <script src="js/effects.js?v=4"></script>
+    <script src="js/audio.js?v=4"></script>
+    <script src="js/dino.js?v=4"></script>
+    <script src="js/outfits.js?v=4"></script>
+    <script src="js/missions.js?v=4"></script>
+    <script src="js/game.js?v=4"></script>
 </body>
 </html>

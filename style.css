@@ -69,6 +69,8 @@ button:focus-visible, a:focus-visible { outline: 4px solid #fff; outline-offset:
 
 #toast { position: fixed; top: 24%; left: 0; right: 0; text-align: center; font-size: clamp(30px, 8vmin, 68px); color: var(--sun); text-shadow: 0 5px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink); pointer-events: none; opacity: 0; }
 #toast.show { animation: toast 1.9s both; }
+#note { position: fixed; top: 38%; left: 0; right: 0; text-align: center; font-size: clamp(22px, 5vmin, 38px); text-shadow: var(--outline); pointer-events: none; opacity: 0; }
+#note.show { animation: toast .9s both; }
 #score.pulse, #coins.pulse { animation: pulse .35s; }
 
 /* menu, pause and game over */
@@ -97,6 +99,22 @@ kbd { font: inherit; padding: 1px 9px; margin-left: 8px; border-radius: 7px; bac
 #final { font-size: 74px; line-height: .95; color: var(--sun); }
 .row { display: flex; gap: 26px; font-size: 21px; margin-bottom: 6px; }
 .row span { display: flex; align-items: center; gap: 8px; }
+
+/* missions: the filled part of each row is the progress */
+.missions { list-style: none; padding: 0; width: 100%; display: grid; gap: 6px; font-size: 17px; line-height: 1; text-shadow: none; }
+.missions li { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; overflow: hidden; background: #46309a; text-align: left; }
+.missions .bar { position: absolute; inset: 0; background: #6a3df0; transform-origin: left; }
+.missions span { position: relative; z-index: 1; }
+.missions .goal { flex: 1; }
+.missions .pay { color: var(--sun); }
+.missions .done .bar { background: #1c8a48; }
+#menu .missions { display: none; width: min(330px, 88vw); }
+.played #menu .missions { display: grid; }
+.played .taps { display: none !important; }
+
+@media (min-width: 900px) and (min-height: 481px) {
+    #menu .missions { position: absolute; right: calc(100% + 40px); bottom: 0; width: 300px; } /* beside the menu, so the dino stays in view */
+}
 
 /* dress-up screen: a sheet at the bottom of upright phones, a side panel on wide screens */
 #style { position: fixed; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; gap: 14px; padding: 16px 16px max(18px, env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; background: var(--ink); box-shadow: 0 -8px 0 #0003; animation: sheet .35s cubic-bezier(.2, 1.2, .4, 1); }
@@ -145,6 +163,11 @@ kbd { font: inherit; padding: 1px 9px; margin-left: 8px; border-radius: 7px; bac
 }
 @media (max-height: 620px) {
     #menu .bestline { display: none; }
+    #menu .missions { font-size: 15px; gap: 4px; }
+    #menu .missions li { padding: 5px 9px; }
+    .card { gap: 8px; padding: 16px 18px 20px; }
+    .card h2 { font-size: 28px; }
+    #final { font-size: 54px; }
     #play { font-size: 34px; padding: 11px 54px 14px; }
 }
 @media (max-height: 480px) {
@@ -164,6 +187,11 @@ kbd { font: inherit; padding: 1px 9px; margin-left: 8px; border-radius: 7px; bac
     .card h2 { font-size: 26px; }
     #final { font-size: 50px; }
     .big { font-size: 25px; padding: 10px 34px 12px; }
+    .played #menu .missions { display: none; }
+    .played .taps { display: block !important; }
+    [data-state=card] #over, [data-state=paused] #paused { display: grid; grid-template-columns: 1fr 1.15fr; column-gap: 20px; justify-items: center; align-items: center; width: min(620px, 94vw); }
+    .card > * { grid-column: 1; }
+    .card > .missions { grid-column: 2; grid-row: 1 / span 6; }
 }
 
 @keyframes toast { 0% { opacity: 0; transform: scale(.4); } 14% { opacity: 1; transform: scale(1.12); } 22%, 76% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-24px); } }

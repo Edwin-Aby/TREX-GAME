@@ -1,0 +1,19 @@
+{
+    "name": "T-Rex Runner",
+    "short_name": "T-Rex",
+    "description": "A colourful 3D dinosaur runner. Jump, duck, roar and race through five worlds.",
+    "id": "./",
+    "start_url": "./",
+    "scope": "./",
+    "display": "fullscreen",
+    "display_override": ["fullscreen", "standalone"],
+    "orientation": "any",
+    "background_color": "#2f9bff",
+    "theme_color": "#2f9bff",
+    "categories": ["games"],
+    "icons": [
+        { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

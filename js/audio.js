@@ -75,6 +75,7 @@
         power() { [60, 64, 67, 72, 76].forEach((n, i) => this.tone(hz(n), hz(n), 0.16, { type: 'triangle', volume: 0.28, delay: i * 0.055 })); },
         newWorld() { [55, 62, 67, 71, 74, 79].forEach((n, i) => this.tone(hz(n), hz(n), 0.5, { type: 'triangle', volume: 0.16, delay: i * 0.07 })); },
         shieldBreak() { this.tone(900, 120, 0.35, { type: 'sawtooth', volume: 0.16 }); this.hiss(0.3, 2600, 0.35); },
+        close() { this.tone(520, 1250, 0.13, { type: 'triangle', volume: 0.26 }); },
         ready() { [67, 71, 74, 79].forEach((n, i) => this.tone(hz(n), hz(n), 0.12, { volume: 0.12, delay: i * 0.06 })); },
         roar() {
             this.tone(190, 48, 1.1, { type: 'sawtooth', volume: 0.34 });

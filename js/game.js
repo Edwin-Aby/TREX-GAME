@@ -37,6 +37,12 @@
             this.camera.add(this.title.root);
             this.wardrobe = new T.Wardrobe(store, outfit => this.dino.dress(outfit));
             this.wardrobe.onBuy = () => { T.audio.power(); this.confetti(); };
+            this.missions = new T.Missions(store, m => {
+                T.audio.power();
+                this.toast(`MISSION DONE! +${m.reward}`);
+                this.confetti();
+            });
+            document.body.classList.toggle('played', this.best > 0);
             this.setSide(store.get('trexDuckSide', 'left'));
             this.reset();
             this.bindInput();
@@ -86,6 +92,7 @@
             this.pickups = [];
             this.coins = [];
             this.distance = 0;
+            this.missions.renew();
             this.coinCount = 0;
             this.bonus = 0;
             this.charge = 0;
@@ -131,6 +138,7 @@
 
         togglePause() {
             if (this.state === 'playing') {
+                this.missions.show();
                 this.setState('paused');
                 this.letGo();
                 T.audio.stopMusic();
@@ -242,6 +250,12 @@
             click('style-back', () => this.closeStyle());
             click('swap', () => { this.setSide(this.side === 'left' ? 'right' : 'left'); store.set('trexDuckSide', this.side); });
 
+            // Android browsers offer to install the game as an app; show our own button for it
+            let offer = null;
+            addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; $('install').hidden = false; });
+            addEventListener('appinstalled', () => { $('install').hidden = true; });
+            click('install', () => { offer?.prompt(); offer = null; $('install').hidden = true; });
+
             addEventListener('contextmenu', e => e.preventDefault());
             addEventListener('resize', () => this.resize());
             addEventListener('blur', () => this.letGo());
@@ -264,7 +278,9 @@
             const thing = this.pools[kind].find(t => !t.busy);
             if (!thing) return null;
             thing.busy = true;
-            thing.gone = thing.taken = false;
+            thing.gone = thing.taken = thing.behind = thing.ducked = false;
+            thing.gap = Infinity;
+            thing.level = null;
             thing.root.visible = true;
             thing.root.rotation.set(0, 0, 0);
             return thing;
@@ -335,6 +351,7 @@
             this.sinceJump = 0;
             this.jumpWanted = 0;
             this.dino.kick(3.2);
+            this.missions.add('jumps');
             T.audio.jump();
             this.effects.burst(9, -0.2, 0.15, 0, [this.world.now.path, 0xffffff], { power: 3, up: 3, size: 0.2, life: 0.5 });
         }
@@ -366,7 +383,23 @@
             const left = this.ducking ? -0.45 : -0.32, right = this.ducking ? 1.25 : 0.85;
             const top = this.y + (this.ducking ? 1.35 : 2.15), bottom = this.y + 0.12;
             const low = o.kind === 'ptero' ? o.base - 0.2 : 0;
-            return right > o.x - o.w / 2 && left < o.x + o.w / 2 && top > low && bottom < low + o.h;
+            if (right <= o.x - o.w / 2 || left >= o.x + o.w / 2) return false;
+            if (top > low && bottom < low + o.h) return true;
+            // over or under it: remember the tightest gap
+            o.gap = Math.min(o.gap, bottom >= low + o.h ? bottom - low - o.h : low - top);
+            if (this.ducking && o.level === 'mid') o.ducked = true;
+            return false;
+        }
+
+        /** Called once, when something is safely behind the dino. */
+        passed(o) {
+            o.behind = true;
+            if (o.kind === 'ptero' && o.ducked) this.missions.add('ducks');
+            if (o.gap >= C.closeCall.gap) return;
+            this.bonus += C.closeCall.points;
+            this.missions.add('close');
+            this.note(`CLOSE! +${C.closeCall.points}`);
+            T.audio.close();
         }
 
         step(dt) {
@@ -385,7 +418,9 @@
             for (const p of this.pickups) p.x -= dx;
             this.gatherTreats(dt, dx);
             for (const o of this.obstacles) {
-                if (this.safe > 0 || this.mega > 0 || o.gone || !this.hits(o)) continue;
+                if (o.gone || o.behind) continue;
+                if (o.x + o.w / 2 < -0.5) { this.passed(o); continue; }
+                if (this.safe > 0 || this.mega > 0 || !this.hits(o)) continue;
                 if (!this.hasShield) { this.die(); return; }
                 this.breakShield(o);
             }
@@ -422,10 +457,12 @@
                 this.toast('NEW BEST!');
                 this.confetti();
             }
+            this.missions.reach('score', this.score);
             const level = Math.floor(this.score / C.biomeEvery);
             if (level > this.level) {
                 this.level = level;
                 this.world.setBiome(level);
+                this.missions.reach('world', level + 1);
                 this.toast(this.world.biome.name);
                 T.audio.newWorld();
             }
@@ -435,6 +472,7 @@
             this.coinCount++;
             this.streak++;
             this.streakTime = 1.2;
+            this.missions.add('coins');
             if (this.mega <= 0 && this.charge < C.mega.coins && ++this.charge === C.mega.coins) {
                 T.audio.ready();
                 this.toast(matchMedia('(pointer: coarse)').matches ? 'TAP ROAR!' : 'PRESS R TO ROAR!');
@@ -461,6 +499,7 @@
             T.audio.roar();
             navigator.vibrate?.([60, 40, 120]);
             this.toast('MEGA REX!');
+            this.missions.add('mega');
             this.effects.burst(50, 0.3, 1.5, 0, [0xff4a1c, 0xffb31f, 0xfff3b0], { power: 11, up: 9, size: 0.3, life: 0.9, drift: 0.2 });
         }
 
@@ -478,6 +517,7 @@
                 if (o.gone || o.x > C.mega.reach || o.x < -2) continue;
                 o.gone = true;
                 this.bonus += C.mega.points;
+                this.missions.add('smash');
                 this.shake = Math.max(this.shake, 0.35);
                 T.audio.smash();
                 this.pulse('score');
@@ -510,10 +550,12 @@
             this.effects.burst(34, 0.8, 1.3, 0, [0xffd23f, 0xff8a3d, 0xffffff, 0x35c46a], { power: 8, up: 9, size: 0.26, life: 1, drift: 0.1 });
             this.record = this.score > this.best;
             if (this.record) { this.best = this.score; store.set('trexHighScore', String(this.best)); }
-            this.wardrobe.earn(this.coinCount);
+            const earned = this.coinCount + this.missions.settle();
+            this.wardrobe.earn(earned);
+            document.body.classList.add('played');
             $('final').textContent = this.score;
             $('final-best').textContent = $('menu-best').textContent = this.best;
-            $('final-coins').textContent = `+${this.coinCount}`;
+            $('final-coins').textContent = `+${earned}`;
             $('record').hidden = !this.record;
         }
 
@@ -525,6 +567,7 @@
             el.classList.add(name);
         }
         toast(text) { $('toast').textContent = text; this.replay('toast', 'show'); }
+        note(text) { $('note').textContent = text; this.replay('note', 'show'); }
         pulse(id) { this.replay(id, 'pulse'); }
 
         animate(dt, speed) {
@@ -588,20 +631,21 @@
             cam.fov = spot(46, 60, 46, 58) + rush * 9 * (1 - m);
             // Slide the picture aside so the dress-up panel never covers the dino
             const slide = this.styleBlend < 0.002 ? 0 : this.styleBlend, wideScreen = innerWidth > innerHeight;
-            if (slide) cam.setViewOffset(innerWidth, innerHeight, wideScreen ? innerWidth * 0.2 * slide : 0, wideScreen ? 0 : innerHeight * 0.2 * slide, innerWidth, innerHeight);
+            const raise = m > 0.002 ? 0.06 * tall * m * (1 - slide) : 0; // upright phones: raise the dino above the menu
+            if (slide || raise) cam.setViewOffset(innerWidth, innerHeight, wideScreen ? innerWidth * 0.2 * slide : 0, innerHeight * ((wideScreen ? 0 : 0.2 * slide) + raise), innerWidth, innerHeight);
             else cam.clearViewOffset(); // both also update the projection
             this.world.dome.position.copy(cam.position);
-            this.placeTitle(m, t);
+            this.placeTitle(m, t, raise);
             return rush;
         }
 
         /** The 3D title hangs in front of the camera and flies up when the run starts. */
-        placeTitle(m, t) {
+        placeTitle(m, t, raised) {
             const { root, letters, width, height } = this.title, depth = 12;
             const viewH = 2 * depth * Math.tan(this.camera.fov * Math.PI / 360), viewW = viewH * this.camera.aspect;
             root.visible = m > 0.02 && this.styleBlend < 0.98;
             root.scale.setScalar(Math.min(viewW * 0.86 / width, viewH * 0.3 / height));
-            root.position.set(0, viewH * (0.31 + (1 - m) * 0.7 + this.styleBlend), -depth);
+            root.position.set(0, viewH * (0.31 + (1 - m) * 0.7 + this.styleBlend - raised * 0.7), -depth);
             root.rotation.x = -0.12;
             for (const l of letters) {
                 l.position.y = l.userData.y + Math.sin(t * 2.6 - l.userData.phase) * 0.45;
@@ -690,4 +734,7 @@
         console.error(error);
         document.body.dataset.state = 'broken';
     }
+
+    // Playing without internet. Not available when the file is opened straight from a folder.
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(error => console.info('Offline play is off:', error.message));
 })();
