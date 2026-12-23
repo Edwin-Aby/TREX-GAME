@@ -12,9 +12,9 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="manifest" href="manifest.webmanifest">
     <!-- Raise every v= number when you publish a change, so phones do not mix saved old files with new ones -->
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
 </head>
-<body data-state="menu">
+<body data-state="loading">
     <canvas id="view" aria-hidden="true"></canvas>
     <div id="stage" aria-hidden="true"></div>
 
@@ -23,12 +23,15 @@
             <div class="chip"><i class="coin"></i><span id="coins">0</span></div>
             <div class="chip power shield" id="power-shield" hidden>SHIELD</div>
             <div class="chip power magnet" id="power-magnet" hidden>MAGNET<b><u id="magnet-bar"></u></b></div>
+            <div class="chip power rocket" id="power-rocket" hidden>ROCKET<b><u id="rocket-bar"></u></b></div>
         </div>
         <div class="right">
             <div id="score">00000</div>
             <div id="best">BEST 00000</div>
+            <div id="combo" hidden><span id="combo-times">x1</span><b><u id="combo-bar"></u></b></div>
         </div>
     </div>
+    <div id="boss" hidden><span>BOSS</span><b><u id="boss-bar"></u></b></div>
     <div id="toast" role="status"></div>
     <div id="note" aria-hidden="true"></div>
 
@@ -39,10 +42,13 @@
     <button id="duck" type="button" aria-label="Hold to duck"><svg viewBox="0 0 24 24"><path d="M12 19 4 10h5V4h6v6h5z"/></svg><span>DUCK</span></button>
     <button id="roar" type="button" aria-label="Roar: turn into Mega Rex"><i id="roar-fill"></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 1c1 4-1.500 5.500-3 7.500C9 7.500 9 6.500 9 5.500 6 8 4.500 11 4.500 14.500a7.500 7.500 0 0 0 15 0C19.500 9 16.500 4 13 1zm-1 19a3.500 3.500 0 0 1-3.500-3.500c0-2 1.500-3 2.500-5 2 1.500 4.500 2.500 4.500 5A3.500 3.500 0 0 1 12 20z"/></svg><span>ROAR</span><kbd>R</kbd></button>
 
+    <p id="loading" class="panel" role="status">LOADING...</p>
+
     <section id="menu" class="panel" aria-label="T-Rex Runner menu">
         <button id="play" class="big" type="button">PLAY</button>
-        <div class="pair"><button id="style-open" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 2 6.5 4 11l2.500-1V21h11V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0z"/></svg>STYLE</button><span class="chip"><i class="coin"></i><span class="bank">0</span></span><button id="install" class="small" type="button" hidden>INSTALL</button></div>
-        <p class="bestline">BEST <span id="menu-best">0</span></p>
+        <div class="pair"><button id="style-open" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 2 6.5 4 11l2.500-1V21h11V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0z"/></svg>STYLE</button><button id="powers-open" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>POWERS</button></div>
+        <div class="pair extras"><button id="gift" class="small" type="button">DAILY GIFT</button><button id="install" class="small" type="button" hidden>INSTALL</button></div>
+        <p class="bestline"><span class="chip"><i class="coin"></i><span class="bank">0</span></span>BEST <span id="menu-best">0</span> LEVEL <span class="level">1</span></p>
         <p class="keys"><kbd>SPACE</kbd> jump <kbd>&darr;</kbd> duck <kbd>R</kbd> roar <kbd>P</kbd> pause <kbd>M</kbd> sound</p>
         <p class="taps">Tap to jump, hold for higher. <br>Swipe down or hold DUCK to duck.</p>
         <ul class="missions" aria-label="Missions"></ul>
@@ -60,9 +66,28 @@
         <p id="record" hidden>NEW BEST!</p>
         <p id="final">0</p>
         <p class="row"><span>BEST <b id="final-best">0</b></span><span><i class="coin"></i><b id="final-coins">0</b></span></p>
+        <p id="rank"><span>LEVEL <b class="level">1</b></span><b class="track"><u id="xp"></u></b><span id="level-up" hidden></span></p>
         <ul class="missions" aria-label="Missions"></ul>
         <button id="again" class="big" type="button">PLAY AGAIN</button>
-        <div class="pair"><button id="style-again" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 2 6.5 4 11l2.500-1V21h11V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0z"/></svg>STYLE</button><span class="total"><i class="coin"></i><span class="bank">0</span></span></div>
+        <div class="pair"><button id="style-again" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 2 6.5 4 11l2.500-1V21h11V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0z"/></svg>STYLE</button><button id="powers-again" class="small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>POWERS</button></div>
+        <div class="pair"><button id="share" class="small" type="button">SHARE</button><span class="total"><i class="coin"></i><span class="bank">0</span></span></div>
+    </section>
+
+    <section id="again-card" class="panel card" aria-label="Second chance">
+        <h2>KEEP GOING?</h2>
+        <button id="play-on" class="big" type="button">CONTINUE</button>
+        <b class="track"><u id="again-bar"></u></b>
+        <p class="row"><span><i class="coin"></i>Costs <b id="again-cost"></b></span><span>You have <b class="bank">0</b></span></p>
+        <button id="give-up" class="small" type="button">NO THANKS</button>
+    </section>
+
+    <section id="powers" class="panel card" aria-label="Power upgrades">
+        <header>
+            <button id="powers-back" class="round" type="button" aria-label="Back to menu"><svg viewBox="0 0 24 24"><path d="m14 4-8 8 8 8 2.500-2.500L11 12l5.500-5.500z"/></svg></button>
+            <h2>POWERS</h2>
+            <span class="total"><i class="coin"></i><span class="bank">0</span></span>
+        </header>
+        <ul id="power-list"></ul>
     </section>
 
     <section id="style" aria-label="Dress up your dino">
@@ -84,15 +109,18 @@
         <p>This browser could not start 3D graphics. Update it or try Chrome, or play the <a href="classic/index.html">classic version</a>.</p>
     </section>
 
-    <script src="vendor/three.min.js?v=4"></script>
-    <script src="js/config.js?v=4"></script>
-    <script src="js/models.js?v=4"></script>
-    <script src="js/world.js?v=4"></script>
-    <script src="js/effects.js?v=4"></script>
-    <script src="js/audio.js?v=4"></script>
-    <script src="js/dino.js?v=4"></script>
-    <script src="js/outfits.js?v=4"></script>
-    <script src="js/missions.js?v=4"></script>
-    <script src="js/game.js?v=4"></script>
+    <script src="vendor/three.min.js?v=5"></script>
+    <script src="js/config.js?v=5"></script>
+    <script src="js/models.js?v=5"></script>
+    <script src="js/world.js?v=5"></script>
+    <script src="js/effects.js?v=5"></script>
+    <script src="js/audio.js?v=5"></script>
+    <script src="js/dino.js?v=5"></script>
+    <script src="js/outfits.js?v=5"></script>
+    <script src="js/missions.js?v=5"></script>
+    <script src="js/progress.js?v=5"></script>
+    <script src="js/boss.js?v=5"></script>
+    <script src="js/view.js?v=5"></script>
+    <script src="js/game.js?v=5"></script>
 </body>
 </html>

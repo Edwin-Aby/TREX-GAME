@@ -8,7 +8,10 @@
         [[52, 55, 59], [60, 64, 67], [55, 59, 62], [50, 54, 57]],
         [[50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55]],
         [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]],
-        [[55, 58, 62], [51, 55, 58], [58, 62, 65], [53, 57, 60]]
+        [[55, 58, 62], [51, 55, 58], [58, 62, 65], [53, 57, 60]],
+        [[50, 53, 57], [48, 52, 55], [46, 50, 53], [45, 49, 52]],
+        [[60, 64, 67], [62, 65, 69], [64, 67, 71], [65, 69, 72]],
+        [[52, 55, 58], [53, 56, 60], [52, 55, 58], [51, 54, 58]] // the boss
     ];
     const ARP = [0, 2, 1, 2, 0, 2, 1, 2];
     const hz = note => 440 * 2 ** ((note - 69) / 12);
@@ -75,6 +78,11 @@
         power() { [60, 64, 67, 72, 76].forEach((n, i) => this.tone(hz(n), hz(n), 0.16, { type: 'triangle', volume: 0.28, delay: i * 0.055 })); },
         newWorld() { [55, 62, 67, 71, 74, 79].forEach((n, i) => this.tone(hz(n), hz(n), 0.5, { type: 'triangle', volume: 0.16, delay: i * 0.07 })); },
         shieldBreak() { this.tone(900, 120, 0.35, { type: 'sawtooth', volume: 0.16 }); this.hiss(0.3, 2600, 0.35); },
+        combo(level) { const n = 67 + level * 3; this.tone(hz(n), hz(n + 7), 0.16, { type: 'triangle', volume: 0.24 }); },
+        rocket() { this.tone(110, 720, 0.7, { type: 'sawtooth', volume: 0.12 }); this.hiss(0.4, 900, 0.5); },
+        boss() { [0, 0.28, 0.56].forEach(delay => this.tone(160, 110, 0.24, { type: 'sawtooth', volume: 0.26, delay })); },
+        fireball() { this.tone(420, 130, 0.26, { type: 'sawtooth', volume: 0.12 }); },
+        win() { [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => this.tone(hz(n), hz(n), 0.32, { volume: 0.13, delay: i * 0.09 })); },
         close() { this.tone(520, 1250, 0.13, { type: 'triangle', volume: 0.26 }); },
         ready() { [67, 71, 74, 79].forEach((n, i) => this.tone(hz(n), hz(n), 0.12, { volume: 0.12, delay: i * 0.06 })); },
         roar() {

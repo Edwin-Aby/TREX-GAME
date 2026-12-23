@@ -20,7 +20,11 @@
         { kind: 'jumps', goal: 150, reward: 30, text: 'Jump 150 times' },
         { kind: 'score', goal: 1200, reward: 60, text: 'Score 1200 in one run' },
         { kind: 'smash', goal: 60, reward: 50, text: 'Smash 60 things' },
-        { kind: 'coins', goal: 250, reward: 60, text: 'Collect 250 coins' }
+        { kind: 'coins', goal: 250, reward: 60, text: 'Collect 250 coins' },
+        { kind: 'boss', goal: 1, reward: 50, text: 'Beat the boss' },
+        { kind: 'rocket', goal: 3, reward: 30, text: 'Ride 3 rockets' },
+        { kind: 'combo', goal: 5, reward: 40, text: 'Reach a x5 combo' },
+        { kind: 'boss', goal: 5, reward: 100, text: 'Beat 5 bosses' }
     ];
     const SLOTS = 3, whole = n => Number.isInteger(n) && n >= 0;
 

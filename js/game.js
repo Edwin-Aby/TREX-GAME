@@ -1,17 +1,18 @@
 'use strict';
-// Rules, input, camera and the main loop.
+// Rules, input and the main loop. How it looks is in view.js, which this builds on.
 (() => {
     const T = TREX, C = T.config, $ = id => document.getElementById(id);
     const rand = (a, b) => a + Math.random() * (b - a), mix = (a, b, k) => a + (b - a) * k, clamp01 = v => Math.max(0, Math.min(1, v));
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const store = {
         get(key, fallback) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } },
         set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode: play on without saving */ } }
     };
-    const POOL = 5, COINS = 60;
+    const POOL = 5, { COINS, RESTING } = T;
+    const SHOPS = ['style', 'powers'];
 
-    T.Game = class {
+    T.Game = class extends T.View {
         constructor(canvas) {
+            super();
             this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
             this.renderer.shadowMap.enabled = true;
             this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -21,6 +22,7 @@
             this.world = new T.World(this.scene);
             this.effects = new T.Effects(this.scene);
             this.dino = new T.Dino(this.scene);
+            this.boss = new T.Boss(this.scene);
             this.best = parseInt(store.get('trexHighScore', '0'), 10) || 0;
             this.state = 'menu';
             this.held = { jump: false, duck: false };
@@ -28,6 +30,7 @@
             this.styleBlend = 0; // 1 = dress-up screen
             this.mouth = new THREE.Vector3();
             this.shake = 0;
+            this.flyBlend = 0; // 1 = camera raised for a rocket ride
             this.menuBlend = 1; // 1 = close-up menu camera, 0 = running camera
             this.look = new THREE.Vector3();
             this.quality = 2;
@@ -36,7 +39,10 @@
             this.title = T.models.buildTitle();
             this.camera.add(this.title.root);
             this.wardrobe = new T.Wardrobe(store, outfit => this.dino.dress(outfit));
-            this.wardrobe.onBuy = () => { T.audio.power(); this.confetti(); };
+            const cheer = text => { T.audio.unlock(); T.audio.power(); this.toast(text); this.confetti(); };
+            this.wardrobe.onBuy = () => cheer('UNLOCKED!');
+            this.progress = new T.Progress(store, this.wardrobe, cheer);
+            $('again-cost').textContent = C.again.cost;
             this.missions = new T.Missions(store, m => {
                 T.audio.power();
                 this.toast(`MISSION DONE! +${m.reward}`);
@@ -75,7 +81,7 @@
                 add(kind, () => { const root = new THREE.Mesh(geo, cactusMaterial); root.castShadow = true; return { root }; });
             }
             add('ptero', () => buildPtero());
-            for (const kind of ['shield', 'magnet']) {
+            for (const kind of ['shield', 'magnet', 'rocket', 'fireball']) {
                 const geo = vox(items[kind]);
                 add(kind, () => { const root = new THREE.Mesh(geo, solid); root.castShadow = true; root.scale.setScalar(1.35); return { root }; });
             }
@@ -91,6 +97,7 @@
             this.obstacles = [];
             this.pickups = [];
             this.coins = [];
+            this.boss.reset();
             this.distance = 0;
             this.missions.renew();
             this.coinCount = 0;
@@ -110,6 +117,14 @@
             this.ducking = this.dive = this.hadDuck = false;
             this.hasShield = false;
             this.magnet = 0;
+            this.fly = 0;
+            this.megaFor = this.progress.value('mega');
+            this.magnetFor = this.progress.value('magnet');
+            this.flyFor = this.progress.value('rocket');
+            this.combo = this.comboTime = 0;
+            this.usedAgain = false;
+            this.asking = 0; // seconds left to take the second chance
+            this.finishedAt = null;
             this.safe = 0;
             this.streak = 0;
             this.streakTime = 0;
@@ -149,15 +164,33 @@
             }
         }
 
-        openStyle() {
+        /** screen: 'style' or 'powers' */
+        openShop(screen) {
             if (this.state === 'over') this.reset();
-            this.setState('style');
+            this.setState(screen);
             this.wardrobe.refresh(true);
+            this.progress.show();
         }
 
-        closeStyle() {
+        closeShop() {
             this.wardrobe.close();
             this.setState('menu');
+        }
+
+        /** The Android back button. Returns false when there is nothing to go back from. */
+        back() {
+            if (SHOPS.includes(this.state)) this.closeShop();
+            else if (this.state === 'playing') this.togglePause();
+            else if (this.state === 'over') { this.finish(); this.reset(); this.setState('menu'); }
+            else return false;
+            return true;
+        }
+
+        share() {
+            const text = `I scored ${this.score} in T-Rex Runner! Can you beat me?`, url = 'https://edwin-aby.github.io/TREX-GAME/';
+            if (window.AndroidApp) window.AndroidApp.share(`${text} ${url}`);
+            else if (navigator.share) navigator.share({ text, url }).catch(() => { /* closed without sharing */ });
+            else navigator.clipboard?.writeText(`${text} ${url}`).then(() => this.toast('COPIED!'), () => this.toast('COULD NOT COPY'));
         }
 
         /** Which thumb ducks. ROAR always sits on the other side. */
@@ -181,10 +214,10 @@
         }
 
         press() {
-            if (this.state === 'style') return;
+            if (SHOPS.includes(this.state)) return;
             T.audio.unlock();
             if (this.state === 'menu') this.start();
-            else if (this.state === 'over') { if (this.deadFor > 1.1) this.start(); }
+            else if (this.state === 'over') { if (this.finishedAt !== null && this.deadFor - this.finishedAt > 0.35) this.start(); }
             else if (this.state === 'paused') this.togglePause();
             else { this.held.jump = true; this.jumpWanted = C.jump.buffer; }
         }
@@ -194,10 +227,11 @@
             addEventListener('keydown', e => {
                 const onButton = document.activeElement?.tagName === 'BUTTON' && ['Space', 'Enter'].includes(e.code);
                 if (onButton) return; // the browser presses the focused button itself
-                if (JUMP.includes(e.code) || (e.code === 'Enter' && this.state !== 'playing')) { e.preventDefault(); if (!e.repeat) this.press(); }
+                if (this.asking > 0 && ['Enter', 'Escape'].includes(e.code)) { if (e.code === 'Enter') this.playOn(); else this.finish(); }
+                else if (JUMP.includes(e.code) || (e.code === 'Enter' && this.state !== 'playing')) { e.preventDefault(); if (!e.repeat) this.press(); }
                 else if (DUCK.includes(e.code)) { e.preventDefault(); this.duck('key', true); }
                 else if (e.code === 'KeyR' && !e.repeat) this.roar();
-                else if (e.code === 'Escape' && this.state === 'style') this.closeStyle();
+                else if (e.code === 'Escape' && SHOPS.includes(this.state)) this.closeShop();
                 else if (['KeyP', 'Escape'].includes(e.code) && !e.repeat) this.togglePause();
                 else if (e.code === 'KeyM' && !e.repeat) this.toggleMute();
             });
@@ -245,9 +279,14 @@
             click('pause', () => this.togglePause());
             click('mute', () => this.toggleMute());
             click('roar', () => this.roar());
-            click('style-open', () => this.openStyle());
-            click('style-again', () => this.openStyle());
-            click('style-back', () => this.closeStyle());
+            for (const shop of SHOPS) {
+                click(`${shop}-open`, () => this.openShop(shop));
+                click(`${shop}-again`, () => this.openShop(shop));
+                click(`${shop}-back`, () => this.closeShop());
+            }
+            click('play-on', () => this.playOn());
+            click('give-up', () => this.finish());
+            click('share', () => this.share());
             click('swap', () => { this.setSide(this.side === 'left' ? 'right' : 'left'); store.set('trexDuckSide', this.side); });
 
             // Android browsers offer to install the game as an app; show our own button for it
@@ -259,7 +298,11 @@
             addEventListener('contextmenu', e => e.preventDefault());
             addEventListener('resize', () => this.resize());
             addEventListener('blur', () => this.letGo());
-            document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.togglePause(); });
+            document.addEventListener('visibilitychange', () => { 
+                if (!document.hidden) return;
+                if (this.state === 'playing') this.togglePause();
+                else if (this.state === 'over') this.finish(); // save the run before the app may be closed
+            });
         }
 
         toggleMute() {
@@ -281,6 +324,7 @@
             thing.gone = thing.taken = thing.behind = thing.ducked = false;
             thing.gap = Infinity;
             thing.level = null;
+            thing.base = 0; // height above the ground, for things that fly
             thing.root.visible = true;
             thing.root.rotation.set(0, 0, 0);
             return thing;
@@ -302,6 +346,11 @@
         }
 
         spawn() {
+            if (this.boss.fighting) return;
+            if (this.distance + this.nextObstacle > this.boss.next) { // leave the road clear, then let the boss in
+                if (this.fly <= 0 && !this.obstacles.some(o => o.x > 0)) this.bossArrives();
+                return;
+            }
             while (this.nextObstacle < C.spawnAhead) {
                 const x = this.nextObstacle, at = this.distance + x, speed = this.speedAt(at), hard = clamp01(at / 5000);
                 const kind = this.pickKind(at / C.unitsPerPoint), thing = this.take(kind);
@@ -334,8 +383,8 @@
                 for (let i = 0; i < 5; i++) this.addCoin(x + gap / 2 + (i - 2) * 1.5, 1.1);
             }
             if (at > this.nextPower) {
-                this.nextPower = at + rand(...C.powerEvery);
-                const power = this.take(Math.random() < 0.5 ? 'shield' : 'magnet');
+                this.nextPower = at + rand(...C.powerEvery) * this.progress.value('luck');
+                const power = this.take(['shield', 'magnet', 'rocket'][Math.floor(rand(0, 3))]);
                 if (power) { power.x = x + gap * 0.55; this.pickups.push(power); }
             }
         }
@@ -357,6 +406,7 @@
         }
 
         move(dt) {
+            if (this.fly > 0) { this.steerRocket(dt); return; }
             const j = C.jump;
             this.jumpWanted -= dt;
             if (this.held.duck !== this.hadDuck) this.dive = this.hadDuck = this.held.duck; // only a new press dives, so jumping while holding DUCK still works
@@ -382,7 +432,7 @@
         hits(o) {
             const left = this.ducking ? -0.45 : -0.32, right = this.ducking ? 1.25 : 0.85;
             const top = this.y + (this.ducking ? 1.35 : 2.15), bottom = this.y + 0.12;
-            const low = o.kind === 'ptero' ? o.base - 0.2 : 0;
+            const low = o.base ? o.base - 0.2 : 0;
             if (right <= o.x - o.w / 2 || left >= o.x + o.w / 2) return false;
             if (top > low && bottom < low + o.h) return true;
             // over or under it: remember the tightest gap
@@ -394,11 +444,14 @@
         /** Called once, when something is safely behind the dino. */
         passed(o) {
             o.behind = true;
-            if (o.kind === 'ptero' && o.ducked) this.missions.add('ducks');
+            if (o.ducked) { this.missions.add('ducks'); this.addCombo(C.combo.duck); }
+            if (o.kind === 'fireball' && this.boss.fighting) this.hurtBoss(1);
             if (o.gap >= C.closeCall.gap) return;
-            this.bonus += C.closeCall.points;
+            this.addCombo(C.combo.close);
+            const points = C.closeCall.points * this.times;
+            this.bonus += points;
             this.missions.add('close');
-            this.note(`CLOSE! +${C.closeCall.points}`);
+            this.note(`CLOSE! +${points}`);
             T.audio.close();
         }
 
@@ -413,14 +466,17 @@
             if (this.mega > 0) this.rampage(dt);
             this.streakTime -= dt;
             if (this.streakTime <= 0) this.streak = 0;
+            this.comboTime -= dt;
+            if (this.comboTime <= 0) this.combo = 0;
+            this.boss.step(dt, (x, y) => this.throwFireball(x, y));
 
-            for (const o of this.obstacles) o.x -= dx;
+            for (const o of this.obstacles) o.x -= dx + (o.kind === 'fireball' ? C.boss.fireball * dt : 0);
             for (const p of this.pickups) p.x -= dx;
             this.gatherTreats(dt, dx);
             for (const o of this.obstacles) {
                 if (o.gone || o.behind) continue;
                 if (o.x + o.w / 2 < -0.5) { this.passed(o); continue; }
-                if (this.safe > 0 || this.mega > 0 || !this.hits(o)) continue;
+                if (this.safe > 0 || this.mega > 0 || this.fly > 0 || !this.hits(o)) continue;
                 if (!this.hasShield) { this.die(); return; }
                 this.breakShield(o);
             }
@@ -450,7 +506,7 @@
 
         countScore() {
             const before = this.score;
-            this.score = Math.floor(this.distance / C.unitsPerPoint) + this.coinCount * C.coinPoints + this.bonus;
+            this.score = Math.floor(this.distance / C.unitsPerPoint) + this.bonus;
             if (Math.floor(this.score / 100) > Math.floor(before / 100)) { T.audio.milestone(); this.pulse('score'); }
             if (!this.beatBest && this.best > 0 && this.score > this.best) {
                 this.beatBest = true;
@@ -458,7 +514,7 @@
                 this.confetti();
             }
             this.missions.reach('score', this.score);
-            const level = Math.floor(this.score / C.biomeEvery);
+            const level = Math.floor(this.distance / C.unitsPerPoint / C.biomeEvery);
             if (level > this.level) {
                 this.level = level;
                 this.world.setBiome(level);
@@ -472,6 +528,8 @@
             this.coinCount++;
             this.streak++;
             this.streakTime = 1.2;
+            this.addCombo(1);
+            this.bonus += C.coinPoints * this.times;
             this.missions.add('coins');
             if (this.mega <= 0 && this.charge < C.mega.coins && ++this.charge === C.mega.coins) {
                 T.audio.ready();
@@ -483,18 +541,95 @@
         }
 
         powerUp(p) {
+            if (p.kind === 'rocket') { this.launch(); return; }
             const shield = p.kind === 'shield';
             T.audio.power();
-            if (shield) this.hasShield = true; else this.magnet = C.magnetTime;
+            if (shield) this.hasShield = true; else this.magnet = this.magnetFor;
             this.toast(shield ? 'SHIELD!' : 'COIN MAGNET!');
             this.effects.burst(24, p.x, 1.5, 0, [shield ? 0x35b8ff : 0xff3d55, 0xffffff], { power: 6, up: 7, size: 0.2, life: 0.7, drift: 0.2 });
+        }
+
+        // ------------------------------------------------------------ combo
+        /** What points are multiplied by right now. */
+        get times() { return Math.min(C.combo.max, 1 + Math.floor(this.combo / C.combo.every)); }
+
+        /** Every coin and trick keeps the combo alive and builds it up. */
+        addCombo(hits) {
+            const before = this.times;
+            this.combo += hits;
+            this.comboTime = C.combo.time;
+            if (this.times === before) return;
+            this.missions.reach('combo', this.times);
+            T.audio.combo(this.times);
+            this.pulse('combo');
+        }
+
+        // ------------------------------------------------------------ rocket ride
+        launch() {
+            this.fly = this.flyFor;
+            this.grounded = false;
+            this.jumpWanted = 0;
+            this.missions.add('rocket');
+            T.audio.rocket();
+            this.toast('HOLD TO FLY UP!');
+            for (let x = 16; x < this.speed * this.fly - 4; x += 2.3) this.addCoin(x, 7.6 + 1.7 * Math.sin(x * 0.11));
+        }
+
+        /** Hold to climb, let go to sink. Nothing on the ground can reach. */
+        steerRocket(dt) {
+            const r = C.rocket;
+            this.fly -= dt;
+            this.vy = this.held.jump || this.y < r.low ? r.rise : -r.sink;
+            this.y = Math.min(r.high, this.y + this.vy * dt);
+            this.fireTimer -= dt;
+            if (this.fireTimer <= 0) {
+                this.fireTimer = 0.03;
+                this.effects.burst(3, -1.1, this.y + 0.5, 0, [0xff4a1c, 0xffb31f, 0xfff3b0], { power: 1.5, up: -6, size: 0.34, life: 0.5, drift: 0.5, gravity: 0 });
+            }
+            if (this.fly > 0) return;
+            this.fly = 0;
+            this.vy = 0;
+            this.safe = 1.6; // long enough to land and get ready
+        }
+
+        // ------------------------------------------------------------ boss
+        bossArrives() {
+            this.boss.begin();
+            this.shake = 0.6;
+            T.audio.boss();
+            this.toast('BOSS FIGHT!');
+        }
+
+        throwFireball(x, from) {
+            const ball = this.take('fireball');
+            if (!ball) return;
+            const level = Math.random() < 0.5 ? 'low' : 'mid'; // low: jump it. mid: duck
+            Object.assign(ball, { x, from, level, base: { low: 0.85, mid: 2.15 }[level], w: 0.8, h: 0.5 });
+            this.obstacles.push(ball);
+            T.audio.fireball();
+        }
+
+        hurtBoss(amount) {
+            const b = this.boss;
+            if (!b.hurt(amount, this.distance)) return;
+            const points = C.boss.points * this.times;
+            this.bonus += points;
+            this.missions.add('boss');
+            this.shake = 1;
+            T.audio.win();
+            T.audio.smash();
+            this.toast(`BOSS BEATEN! +${points}`);
+            this.effects.burst(70, b.x, b.y, 0, [0x7a35e8, 0xff7ad0, 0xffd23f, 0xffffff], { power: 14, up: 12, size: 0.5, life: 1.4, drift: 0.3 });
+            for (const o of this.obstacles) o.gone = true; // its last fireballs fizzle out
+            for (let i = 0; i < C.boss.coins; i++) this.addCoin(16 + i * 1.5, 1.1);
+            this.nextObstacle = 60;
         }
 
         // ------------------------------------------------------------ MEGA REX
         roar() {
             if (this.state !== 'playing' || this.mega > 0 || this.charge < C.mega.coins) return;
             this.charge = 0;
-            this.mega = C.mega.time;
+            this.mega = this.megaFor;
             this.shake = 1;
             T.audio.roar();
             navigator.vibrate?.([60, 40, 120]);
@@ -507,21 +642,23 @@
         rampage(dt) {
             this.mega -= dt;
             if (this.mega <= 0) { this.mega = 0; this.safe = 1.5; return; } // a moment to shrink safely
+            if (this.boss.fighting) this.hurtBoss(C.boss.fire * dt);
             this.fireTimer -= dt;
             if (this.fireTimer <= 0) {
                 this.fireTimer = 0.03;
                 const m = this.dino.jaw.getWorldPosition(this.mouth);
-                this.effects.burst(4, m.x + 1.7, m.y, 0, [0xff1a00, 0xff4a00, 0xff8400, 0xffc400], { power: 2.4, up: -7, size: 0.5, life: 0.42, drift: 0, gravity: -6, push: 17 });
+                this.effects.burst(4, m.x + 1.7, m.y, 0, [0xff1a00, 0xff4a00, 0xff8400, 0xffc400], { power: 2.4, up: -7, size: 0.5, life: 0.42, drift: 0, gravity: -6, push: this.boss.fighting ? 52 : 17 });
             }
             for (const o of this.obstacles) {
                 if (o.gone || o.x > C.mega.reach || o.x < -2) continue;
                 o.gone = true;
-                this.bonus += C.mega.points;
+                this.addCombo(C.combo.smash);
+                this.bonus += C.mega.points * this.times;
                 this.missions.add('smash');
                 this.shake = Math.max(this.shake, 0.35);
                 T.audio.smash();
                 this.pulse('score');
-                this.effects.burst(26, o.x, o.kind === 'ptero' ? o.base : 1, 0, [0x3fc46f, 0xff8a1f, 0xffd23f, 0x3a2a2a], { power: 9, up: 11, size: 0.32, life: 0.9, drift: 0.2 });
+                this.effects.burst(26, o.x, o.base || 1, 0, [0x3fc46f, 0xff8a1f, 0xffd23f, 0x3a2a2a], { power: 9, up: 11, size: 0.32, life: 0.9, drift: 0.2 });
             }
         }
 
@@ -548,146 +685,50 @@
             T.audio.stopMusic();
             navigator.vibrate?.(120);
             this.effects.burst(34, 0.8, 1.3, 0, [0xffd23f, 0xff8a3d, 0xffffff, 0x35c46a], { power: 8, up: 9, size: 0.26, life: 1, drift: 0.1 });
+        }
+
+        /** One second chance per run, paid with coins already in the bank. */
+        playOn() {
+            if (this.asking <= 0) return;
+            this.usedAgain = true;
+            this.asking = 0;
+            this.wardrobe.earn(-C.again.cost);
+            for (const o of this.obstacles) o.gone = true;
+            this.nextObstacle = Math.max(this.nextObstacle, 45);
+            this.y = this.vy = 0;
+            this.grounded = true;
+            this.safe = 2.5;
+            this.shake = 0;
+            this.letGo();
+            this.setState('playing');
+            T.audio.startMusic();
+            T.audio.power();
+            this.toast('GO!');
+            this.confetti();
+        }
+
+        askToPlayOn() {
+            this.asking = C.again.time;
+            document.body.dataset.state = 'again';
+        }
+
+        /** The run is really over: save everything and show the results. */
+        finish() {
+            if (this.finishedAt !== null) return;
+            this.finishedAt = this.deadFor;
+            this.asking = 0;
+            this.shown = true;
             this.record = this.score > this.best;
             if (this.record) { this.best = this.score; store.set('trexHighScore', String(this.best)); }
-            const earned = this.coinCount + this.missions.settle();
+            const earned = this.coinCount + this.missions.settle() + this.progress.addRun(this.score);
             this.wardrobe.earn(earned);
             document.body.classList.add('played');
             $('final').textContent = this.score;
             $('final-best').textContent = $('menu-best').textContent = this.best;
             $('final-coins').textContent = `+${earned}`;
             $('record').hidden = !this.record;
-        }
-
-        // ------------------------------------------------------------ picture
-        replay(id, name) {
-            const el = $(id);
-            el.classList.remove(name);
-            void el.offsetWidth; // makes the browser restart the animation
-            el.classList.add(name);
-        }
-        toast(text) { $('toast').textContent = text; this.replay('toast', 'show'); }
-        note(text) { $('note').textContent = text; this.replay('note', 'show'); }
-        pulse(id) { this.replay(id, 'pulse'); }
-
-        animate(dt, speed) {
-            const t = this.world.time;
-            for (const o of this.obstacles) {
-                if (o.kind === 'ptero') {
-                    const flap = Math.sin(t * 11 + o.phase);
-                    o.root.position.set(o.x, o.base + Math.sin(t * 3 + o.phase) * 0.08, 0);
-                    o.body.rotation.z = Math.cos(t * 11 + o.phase) * 0.05;
-                    for (const w of o.wings) { w.inner.rotation.x = -w.s * flap * 0.6; w.outer.rotation.x = -w.s * (flap * 0.55 - 0.15); }
-                } else {
-                    o.root.position.set(o.x, 0, 0);
-                    if (o.kind !== 'rocks') o.root.rotation.z = Math.sin(t * 3 + o.x * 0.4) * 0.025;
-                }
-            }
-            for (const p of this.pickups) { p.root.position.set(p.x, 1.6 + Math.sin(t * 4) * 0.18, 0); p.root.rotation.y = t * 2.6; }
-            const d = this.dummy;
-            for (let i = 0; i < COINS; i++) {
-                const c = this.coins[i];
-                d.position.set(c ? c.x : 0, c ? c.y + Math.sin(t * 4 + c.x * 0.3) * 0.06 : -500, 0);
-                d.rotation.y = t * 3.4 + (c ? c.x * 0.15 : 0);
-                d.updateMatrix();
-                this.coinMesh.setMatrixAt(i, d.matrix);
-            }
-            this.coinMesh.instanceMatrix.needsUpdate = true;
-
-            if (this.state !== 'over' && this.grounded) {
-                this.dustTimer -= dt * speed;
-                if (this.dustTimer < 0) {
-                    this.dustTimer = this.ducking ? 1.1 : 2.4;
-                    this.effects.burst(this.ducking ? 3 : 2, -0.3, 0.1, 0, [this.world.now.path], { power: 1, up: 2.2, size: 0.17, life: 0.45, drift: 0.5 });
-                }
-            }
-            this.dino.update(dt, {
-                y: this.y, vy: this.vy, grounded: this.grounded, ducking: this.ducking, speed, dead: this.state === 'over',
-                shield: this.hasShield, blink: this.state === 'playing' && this.safe > 0, mega: this.mega > 0
-            });
-        }
-
-        /** Wide screens see the run from the side; upright phones from behind, so there is always time to react. */
-        placeCamera(dt) {
-            const cam = this.camera, t = this.world.time, tall = 1 - clamp01((cam.aspect - 0.6) / 0.8);
-            const rush = calm ? 0 : clamp01((this.speed - C.speed.start) / C.speed.extra), lift = this.y * 0.13;
-            const dressing = this.state === 'style', big = this.dino.big;
-            this.menuBlend += ((this.state === 'menu' || dressing ? 1 : 0) - this.menuBlend) * (1 - Math.exp(-dt * 3.2));
-            this.styleBlend += ((dressing ? 1 : 0) - this.styleBlend) * (1 - Math.exp(-dt * 7));
-            const m = this.menuBlend * this.menuBlend * (3 - 2 * this.menuBlend), sway = calm ? 0 : Math.sin(t * 0.35);
-            const spot = (wide, upright, menuWide, menuTall) => mix(mix(wide, upright, tall), mix(menuWide, menuTall, tall), m);
-            cam.position.set(
-                spot(-5, -10, 7.2 + sway * 1.6, 7.5 + sway) - big * 2,
-                spot(4.9, 6.4, 2.5, 3) + lift * (1 - m) + big * 1.6,
-                spot(12.6, 3.4, 8.4 - sway * 1.2, 10.5) + big * tall * 6.5); // swing out so the fire is not hidden behind the dino
-            this.look.set(spot(8.6, 8, 0.2, 0.3), spot(1.9, 1, 1.75, 1.9) + lift * (1 - m), spot(-1.2, -1.2, 0, 0));
-            cam.lookAt(this.look);
-            if (this.shake > 0.01 && !calm) {
-                this.shake *= Math.exp(-dt * 5);
-                cam.position.x += rand(-0.3, 0.3) * this.shake;
-                cam.position.y += rand(-0.3, 0.3) * this.shake;
-                cam.rotation.z += rand(-0.02, 0.02) * this.shake;
-            }
-            cam.fov = spot(46, 60, 46, 58) + rush * 9 * (1 - m);
-            // Slide the picture aside so the dress-up panel never covers the dino
-            const slide = this.styleBlend < 0.002 ? 0 : this.styleBlend, wideScreen = innerWidth > innerHeight;
-            const raise = m > 0.002 ? 0.06 * tall * m * (1 - slide) : 0; // upright phones: raise the dino above the menu
-            if (slide || raise) cam.setViewOffset(innerWidth, innerHeight, wideScreen ? innerWidth * 0.2 * slide : 0, innerHeight * ((wideScreen ? 0 : 0.2 * slide) + raise), innerWidth, innerHeight);
-            else cam.clearViewOffset(); // both also update the projection
-            this.world.dome.position.copy(cam.position);
-            this.placeTitle(m, t, raise);
-            return rush;
-        }
-
-        /** The 3D title hangs in front of the camera and flies up when the run starts. */
-        placeTitle(m, t, raised) {
-            const { root, letters, width, height } = this.title, depth = 12;
-            const viewH = 2 * depth * Math.tan(this.camera.fov * Math.PI / 360), viewW = viewH * this.camera.aspect;
-            root.visible = m > 0.02 && this.styleBlend < 0.98;
-            root.scale.setScalar(Math.min(viewW * 0.86 / width, viewH * 0.3 / height));
-            root.position.set(0, viewH * (0.31 + (1 - m) * 0.7 + this.styleBlend - raised * 0.7), -depth);
-            root.rotation.x = -0.12;
-            for (const l of letters) {
-                l.position.y = l.userData.y + Math.sin(t * 2.6 - l.userData.phase) * 0.45;
-                l.rotation.y = Math.sin(t * 1.3 - l.userData.phase) * 0.28;
-            }
-        }
-
-        resize() {
-            this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.4, 2][this.quality]));
-            this.renderer.setSize(innerWidth, innerHeight, false);
-            this.camera.aspect = innerWidth / innerHeight;
-            this.camera.updateProjectionMatrix();
-        }
-
-        /** If this device can't keep up, lower the resolution, then drop real shadows. */
-        watchSpeed(ms) {
-            if (document.hidden || ms > 250) return;
-            this.frames.push(ms);
-            if (this.frames.length < 90) return;
-            const median = this.frames.sort((a, b) => a - b)[45];
-            this.frames = [];
-            if (median > 21 && this.quality > 0) {
-                this.quality--;
-                if (this.quality === 0) { this.world.sun.castShadow = false; this.dino.blob.visible = true; }
-                this.resize();
-            }
-        }
-
-        hud() {
-            const set = (id, value) => { const el = $(id); if (el.textContent !== value) el.textContent = value; };
-            set('score', String(this.score).padStart(5, '0'));
-            set('best', `BEST ${String(Math.max(this.best, this.score)).padStart(5, '0')}`);
-            set('coins', String(this.coinCount));
-            const full = this.charge >= C.mega.coins, roar = $('roar');
-            roar.classList.toggle('ready', full);
-            roar.classList.toggle('active', this.mega > 0);
-            $('roar-fill').style.transform = `scaleY(${this.mega > 0 ? this.mega / C.mega.time : this.charge / C.mega.coins})`;
-            const next = this.obstacles.find(o => !o.gone && o.x > -0.6); // the list is always nearest first
-            $('duck').classList.toggle('now', this.mega <= 0 && next?.level === 'mid' && next.kind === 'ptero' && next.x < this.speed * 0.95);
-            $('power-shield').hidden = !this.hasShield;
-            $('power-magnet').hidden = this.magnet <= 0;
-            $('magnet-bar').style.transform = `scaleX(${this.magnet / C.magnetTime})`;
+            document.body.dataset.state = 'card';
+            if (this.record) this.confetti();
         }
 
         frame(now) {
@@ -701,7 +742,7 @@
         /** Advance by dt seconds. Rules run in small equal steps, so 30, 60 and 120 fps screens all play the same. */
         tick(dt) {
             if (this.state === 'paused') return;
-            let speed = this.state === 'menu' || this.state === 'style' ? 9 : this.speed, visual = dt;
+            let speed = RESTING.includes(this.state) ? 9 : this.speed, visual = dt;
             if (this.state === 'playing') {
                 const n = Math.ceil(dt / 0.009);
                 for (let i = 0; i < n && this.state === 'playing'; i++) this.step(dt / n);
@@ -715,26 +756,30 @@
                 this.y = Math.max(0, this.y - 9 * visual);
                 if (this.deadFor > 0.75 && !this.shown) {
                     this.shown = true;
-                    document.body.dataset.state = 'card';
-                    if (this.record) this.confetti();
+                    if (!this.usedAgain && this.wardrobe.coins >= C.again.cost) this.askToPlayOn(); else this.finish();
+                } else if (this.asking > 0) {
+                    this.asking -= dt;
+                    if (this.asking <= 0) this.finish();
                 }
             }
             this.world.update(visual, speed);
             this.animate(visual, speed);
             const rush = this.placeCamera(dt);
             this.effects.update(visual, speed, this.state === 'playing' ? rush : 0);
-            T.audio.update(this.world.index, rush);
+            T.audio.update(this.boss.fighting ? T.biomes.length : this.world.index, rush);
             this.hud();
         }
     };
 
     try {
         T.game = new T.Game($('view'));
+        // Runs after the first picture is drawn, so the menu never shows before it works
+        requestAnimationFrame(() => { document.body.dataset.state = T.game.state; });
     } catch (error) {
         console.error(error);
         document.body.dataset.state = 'broken';
     }
 
-    // Playing without internet. Not available when the file is opened straight from a folder.
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(error => console.info('Offline play is off:', error.message));
+    // Playing without internet. The Android app already carries every file, and a page opened from a folder cannot use it.
+    if ('serviceWorker' in navigator && !window.AndroidApp && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(error => console.info('Offline play is off:', error.message));
 })();

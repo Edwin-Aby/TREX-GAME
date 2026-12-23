@@ -10,11 +10,28 @@ TREX.config = {
     spawnAhead: 115,
     unitsPerPoint: 3,
     coinPoints: 5,
-    biomeEvery: 200, // points
+    biomeEvery: 180, // distance points, so bonuses do not rush you through the worlds
     powerEvery: [650, 1000], // distance
-    magnetTime: 9,
     closeCall: { gap: 0.35, points: 10 }, // clear something by less than this for a bonus
-    mega: { coins: 20, time: 6, reach: 7, points: 10, scale: 1.2 }, // coins to charge ROAR, seconds it lasts, fire range, points per smash, extra size
+    mega: { coins: 20, reach: 7, points: 10, scale: 1.2 }, // coins to charge ROAR, fire range, points per smash, extra size
+    combo: { time: 3.2, every: 10, max: 5, close: 4, duck: 3, smash: 2 }, // seconds to keep it alive, hits per extra x, highest x, hits per trick
+    rocket: { low: 4.6, high: 8.2, rise: 13, sink: 10 }, // lowest and highest flight, speed up and down
+    boss: {
+        first: 1500, every: 2600, // distance
+        energy: 8, fire: 3.5, // dodges to beat it, damage per second from ROAR
+        firstThrow: 2.2, throwEvery: [1.45, 1.1], fireball: 5, // seconds [fresh, tired], extra fireball speed
+        points: 100, coins: 18
+    },
+    again: { cost: 30, time: 5 }, // one second chance per run: coins, seconds to decide
+    // Permanent upgrades: value = base + step x level
+    powers: [
+        { id: 'mega', name: 'MEGA REX', text: 'Stay giant longer', base: 6, step: 1 },
+        { id: 'rocket', name: 'ROCKET', text: 'Fly for longer', base: 5, step: 1 },
+        { id: 'magnet', name: 'MAGNET', text: 'Pull coins for longer', base: 9, step: 2 },
+        { id: 'luck', name: 'LUCKY', text: 'Power-ups appear more often', base: 1, step: -0.1 }
+    ],
+    powerCosts: [50, 100, 175, 275, 400],
+    gifts: [20, 25, 30, 40, 50, 65, 100], // coins, visit by visit, then round again
     curve: 0.0026 // how strongly the world bends away
 };
 
@@ -34,5 +51,11 @@ TREX.biomes = [
       ground: 0x86d46b, path: 0xffe3b8, edge: 0xff6fae, hill: 0x5fb98a, tuft: 0xff7fb8, cactus: 0xffffff, cloud: 0xfff2fa, air: 0xff9ccc },
     { name: 'AURORA SNOW', feature: 'pine', weather: 'snow', night: 0.6, aurora: 1, grid: 0,
       top: 0x0b1f52, horizon: 0x5fa8cf, sun: 0xeafcff, sunDir: [0.6, 0.35, -0.72], light: 0xdff4ff, lightPower: 2.3, ambient: 0x9cc9ff, soil: 0x7aa5d8, ambientPower: 1.9,
-      ground: 0xdff1ff, path: 0xa9d8f5, edge: 0x3f8cff, hill: 0x7fb0e0, tuft: 0x6fd0e0, cactus: 0xd8f5ff, cloud: 0xd8ecff, air: 0xffffff }
+      ground: 0xdff1ff, path: 0xa9d8f5, edge: 0x3f8cff, hill: 0x7fb0e0, tuft: 0x6fd0e0, cactus: 0xd8f5ff, cloud: 0xd8ecff, air: 0xffffff },
+    { name: 'LAVA LAND', feature: 'volcano', weather: 'embers', night: 0.7, aurora: 0, grid: 1,
+      top: 0x1c0716, horizon: 0xe8432a, sun: 0xffb02e, sunDir: [0.7, 0.16, -0.68], light: 0xffa680, lightPower: 2.5, ambient: 0xff8a70, soil: 0x7a1f1a, ambientPower: 1.8,
+      ground: 0x4a2230, path: 0x7d4550, edge: 0xff7a1c, hill: 0x5a1c2c, tuft: 0xff8a1f, cactus: 0xffe0b0, cloud: 0x6e2f3a, air: 0xffa02e },
+    { name: 'CANDY SKY', feature: 'lolly', weather: 'petals', night: 0.1, aurora: 0.35, grid: 0,
+      top: 0xa06bff, horizon: 0xffc4f0, sun: 0xfff6c9, sunDir: [0.5, 0.4, -0.76], light: 0xfff0fa, lightPower: 2.8, ambient: 0xffc9f2, soil: 0xc58be0, ambientPower: 1.7,
+      ground: 0xff9fd2, path: 0xfff0c9, edge: 0x35d0ff, hill: 0xb58bff, tuft: 0x5fe0c0, cactus: 0xc9fff0, cloud: 0xffffff, air: 0xfff29a }
 ];

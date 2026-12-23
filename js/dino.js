@@ -19,6 +19,11 @@
             }));
             this.shield.position.set(0.25, 1.3, 0);
             this.root.add(this.shield);
+            this.rocket = new THREE.Mesh(T.models.vox(T.models.items.rocket), T.models.solid);
+            this.rocket.position.set(-0.62, 1.5, 0);
+            this.rocket.rotation.z = -0.5;
+            this.rocket.scale.setScalar(1.5);
+            this.root.add(this.rocket);
             this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.95, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.28, depthWrite: false }));
             this.blob.rotation.x = -Math.PI / 2;
             this.blob.position.set(0.1, 0.02, 0);
@@ -29,7 +34,7 @@
         kick(amount) { this.squashSpeed = amount; }
         dress(outfit) { T.models.dressDino(this, outfit); }
 
-        /** s: { y, vy, grounded, ducking, speed, dead, shield, blink, mega } */
+        /** s: { y, vy, grounded, ducking, speed, dead, shield, blink, mega, flying } */
         update(dt, s) {
             this.time += dt;
             const { legs, tail, torso, head, jaw, body } = this, t = this.time;
@@ -75,6 +80,7 @@
             this.root.position.y += this.fall * 0.25;
 
             this.root.visible = !s.blink || Math.floor(t * 14) % 2 === 0;
+            this.rocket.visible = s.flying;
             this.shield.visible = s.shield;
             this.shield.rotation.set(t * 0.7, t, 0);
             this.shield.scale.setScalar(1 + Math.sin(t * 5) * 0.03);

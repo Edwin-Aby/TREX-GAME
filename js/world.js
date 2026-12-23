@@ -158,7 +158,7 @@
             for (const name of ['hillA', 'hillB']) this.scatter(name, 14, hills, i => ({ x: spread(i, 14), z: i % 3 === 2 ? rand(42, 62) : rand(-78, -40), scale: rand(0.7, 1.45), turn: turn() }));
             const spots = Array.from({ length: 34 }, (_, i) => ({ x: spread(i, 34), z: i % 4 === 3 ? rand(17, 34) : rand(-30, -7), scale: rand(0.7, 1.35), turn: turn() }));
             const bright = new THREE.MeshBasicMaterial({ vertexColors: true });
-            for (const name of ['saguaro', 'spire', 'crystal', 'blossom', 'pine']) this.scatter(name, 34, name === 'crystal' ? bright : T.models.solid, i => spots[i], { feature: name, shadow: true });
+            for (const name of ['saguaro', 'spire', 'crystal', 'blossom', 'pine', 'volcano', 'lolly']) this.scatter(name, 34, name === 'crystal' ? bright : T.models.solid, i => spots[i], { feature: name, shadow: true });
             this.scatter('tuft', 130, tinted('tuft'), i => ({ x: spread(i, 130), z: i % 4 === 3 ? rand(3, 8) : rand(-22, -3), scale: rand(0.7, 1.9), turn: rand(0, 6) }));
             this.scatter('rock', 36, hills, i => ({ x: spread(i, 36), z: i % 4 === 3 ? rand(3.4, 9) : rand(-26, -3.6), scale: rand(0.4, 1.5), turn: rand(0, 6) }), { shadow: true });
             const clouds = tinted('cloud');
