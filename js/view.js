@@ -4,7 +4,7 @@
     const T = TREX, C = T.config, $ = id => document.getElementById(id);
     const rand = (a, b) => a + Math.random() * (b - a), mix = (a, b, k) => a + (b - a) * k, clamp01 = v => Math.max(0, Math.min(1, v));
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const COINS = T.COINS = 110; // most coins on screen at once
+    const COINS = T.COINS = 220; // most coins in play at once: enough for the longest rocket trail at top speed
     const RESTING = T.RESTING = ['menu', 'style', 'powers']; // screens where the dino just jogs along
 
     T.View = class {
@@ -14,7 +14,7 @@
             void el.offsetWidth; // makes the browser restart the animation
             el.classList.add(name);
         }
-        toast(text) { $('toast').textContent = text; this.replay('toast', 'show'); }
+        toast(text, big = false) { $('toast').textContent = text; $('toast').classList.toggle('count', big); this.replay('toast', 'show'); }
         note(text) { $('note').textContent = text; this.replay('note', 'show'); }
         pulse(id) { this.replay(id, 'pulse'); }
 

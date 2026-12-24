@@ -63,11 +63,13 @@
             }
         }
 
+        save() { this.store.set('trexMissions', JSON.stringify({ next: this.next, slots: this.slots })); }
+
         /** End of a run: save, and return the coins earned. */
         settle() {
             const coins = this.owed;
             this.owed = 0;
-            this.store.set('trexMissions', JSON.stringify({ next: this.next, slots: this.slots }));
+            this.save();
             this.show();
             return coins;
         }

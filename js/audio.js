@@ -83,6 +83,7 @@
         boss() { [0, 0.28, 0.56].forEach(delay => this.tone(160, 110, 0.24, { type: 'sawtooth', volume: 0.26, delay })); },
         fireball() { this.tone(420, 130, 0.26, { type: 'sawtooth', volume: 0.12 }); },
         win() { [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => this.tone(hz(n), hz(n), 0.32, { volume: 0.13, delay: i * 0.09 })); },
+        count() { this.tone(520, 520, 0.12, { type: 'triangle', volume: 0.26 }); },
         close() { this.tone(520, 1250, 0.13, { type: 'triangle', volume: 0.26 }); },
         ready() { [67, 71, 74, 79].forEach((n, i) => this.tone(hz(n), hz(n), 0.12, { volume: 0.12, delay: i * 0.06 })); },
         roar() {

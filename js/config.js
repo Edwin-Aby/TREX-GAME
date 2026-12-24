@@ -22,6 +22,7 @@ TREX.config = {
         firstThrow: 2.2, throwEvery: [1.45, 1.1], fireball: 5, // seconds [fresh, tired], extra fireball speed
         points: 100, coins: 18
     },
+    countIn: { from: 3, beat: 0.6 }, // 3-2-1 after a pause: first number, seconds each
     again: { cost: 30, time: 5 }, // one second chance per run: coins, seconds to decide
     // Permanent upgrades: value = base + step x level
     powers: [

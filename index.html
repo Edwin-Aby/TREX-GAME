@@ -3,7 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="T-Rex Runner: a colourful 3D dinosaur runner. Jump, duck, grab coins and race through five worlds.">
+    <meta name="description" content="T-Rex Runner: a colourful 3D dinosaur runner. Jump, duck, grab coins and race through seven worlds.">
+    <!-- The picture and words shown when someone shares the link -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://edwin-aby.github.io/TREX-GAME/">
+    <meta property="og:title" content="T-Rex Runner">
+    <meta property="og:description" content="Jump, duck, roar and race through seven worlds. Free, no ads.">
+    <meta property="og:image" content="https://edwin-aby.github.io/TREX-GAME/docs/images/banner.jpg">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="560">
+    <meta property="og:image:alt" content="T-Rex Runner title above a green dino running through a desert">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#2f9bff">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,7 +22,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="manifest" href="manifest.webmanifest">
     <!-- Raise every v= number when you publish a change, so phones do not mix saved old files with new ones -->
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-state="loading">
     <canvas id="view" aria-hidden="true"></canvas>
@@ -58,6 +68,7 @@
         <h2>PAUSED</h2>
         <ul class="missions" aria-label="Missions"></ul>
         <button id="resume" class="big" type="button">RESUME</button>
+        <div class="pair"><button id="restart" class="small" type="button">RESTART</button><button id="quit" class="small" type="button">MENU</button></div>
         <button id="swap" class="small" type="button">DUCK BUTTON: LEFT</button>
     </section>
 
@@ -109,18 +120,18 @@
         <p>This browser could not start 3D graphics. Update it or try Chrome, or play the <a href="classic/index.html">classic version</a>.</p>
     </section>
 
-    <script src="vendor/three.min.js?v=5"></script>
-    <script src="js/config.js?v=5"></script>
-    <script src="js/models.js?v=5"></script>
-    <script src="js/world.js?v=5"></script>
-    <script src="js/effects.js?v=5"></script>
-    <script src="js/audio.js?v=5"></script>
-    <script src="js/dino.js?v=5"></script>
-    <script src="js/outfits.js?v=5"></script>
-    <script src="js/missions.js?v=5"></script>
-    <script src="js/progress.js?v=5"></script>
-    <script src="js/boss.js?v=5"></script>
-    <script src="js/view.js?v=5"></script>
-    <script src="js/game.js?v=5"></script>
+    <script src="vendor/three.min.js?v=6"></script>
+    <script src="js/config.js?v=6"></script>
+    <script src="js/models.js?v=6"></script>
+    <script src="js/world.js?v=6"></script>
+    <script src="js/effects.js?v=6"></script>
+    <script src="js/audio.js?v=6"></script>
+    <script src="js/dino.js?v=6"></script>
+    <script src="js/outfits.js?v=6"></script>
+    <script src="js/missions.js?v=6"></script>
+    <script src="js/progress.js?v=6"></script>
+    <script src="js/boss.js?v=6"></script>
+    <script src="js/view.js?v=6"></script>
+    <script src="js/game.js?v=6"></script>
 </body>
 </html>

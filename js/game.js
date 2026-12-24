@@ -48,6 +48,7 @@
                 this.toast(`MISSION DONE! +${m.reward}`);
                 this.confetti();
             });
+            this.recoverRun();
             document.body.classList.toggle('played', this.best > 0);
             this.setSide(store.get('trexDuckSide', 'left'));
             this.reset();
@@ -152,16 +153,66 @@
         }
 
         togglePause() {
-            if (this.state === 'playing') {
+            if (this.state === 'playing' || this.state === 'counting') {
                 this.missions.show();
                 this.setState('paused');
                 this.letGo();
                 T.audio.stopMusic();
+                this.keepRun();
             } else if (this.state === 'paused') {
                 T.audio.unlock();
+                this.setState('counting');
+                document.body.dataset.state = 'playing'; // same buttons as a run, so a thumb can get ready
+                this.countLeft = C.countIn.from * C.countIn.beat;
+                this.count = 0;
+            }
+        }
+
+        /** 3-2-1 after a pause. The road stands still until it ends. */
+        countIn(dt) {
+            this.countLeft -= dt;
+            if (this.countLeft <= 0) {
                 this.setState('playing');
                 T.audio.startMusic();
+                return;
             }
+            const count = Math.ceil(this.countLeft / C.countIn.beat);
+            if (count === this.count) return;
+            this.count = count;
+            T.audio.count();
+            this.toast(String(count), true);
+        }
+
+        /** Leave a paused run for good. It still pays out. */
+        quit() {
+            const paid = this.finishedAt !== null; // the results card has already shown the coins
+            this.finish();
+            this.reset();
+            this.setState('menu');
+            if (!paid && this.earned > 0) this.toast(`+${this.earned} COINS`);
+        }
+
+        restart() {
+            this.finish();
+            this.state = 'over'; // so the first world comes back at once
+            this.start();
+        }
+
+        /** Note down a paused run, in case the phone closes the game before it ends. */
+        keepRun() {
+            this.missions.save();
+            store.set('trexRun', JSON.stringify({ score: this.score, coins: this.coinCount + this.missions.owed }));
+        }
+
+        /** Pay out a run that was paused and never finished. */
+        recoverRun() {
+            const { score, coins } = this.wardrobe.read('trexRun', {}), whole = n => Number.isInteger(n) && n >= 0;
+            store.set('trexRun', 'null');
+            if (!whole(score) || !whole(coins)) return;
+            if (score > this.best) { this.best = score; store.set('trexHighScore', String(score)); }
+            const earned = coins + this.progress.addRun(score);
+            this.wardrobe.earn(earned);
+            if (earned > 0) this.toast(`LAST RUN: +${earned} COINS`);
         }
 
         /** screen: 'style' or 'powers' */
@@ -180,8 +231,8 @@
         /** The Android back button. Returns false when there is nothing to go back from. */
         back() {
             if (SHOPS.includes(this.state)) this.closeShop();
-            else if (this.state === 'playing') this.togglePause();
-            else if (this.state === 'over') { this.finish(); this.reset(); this.setState('menu'); }
+            else if (this.state === 'playing' || this.state === 'counting') this.togglePause();
+            else if (this.state === 'over') this.quit();
             else return false;
             return true;
         }
@@ -219,6 +270,7 @@
             if (this.state === 'menu') this.start();
             else if (this.state === 'over') { if (this.finishedAt !== null && this.deadFor - this.finishedAt > 0.35) this.start(); }
             else if (this.state === 'paused') this.togglePause();
+            else if (this.state === 'counting') this.held.jump = true; // ready to climb if this is a rocket ride
             else { this.held.jump = true; this.jumpWanted = C.jump.buffer; }
         }
 
@@ -236,7 +288,7 @@
                 else if (e.code === 'KeyM' && !e.repeat) this.toggleMute();
             });
             addEventListener('keyup', e => {
-                if (JUMP.includes(e.code)) this.held.jump = false;
+                if (JUMP.includes(e.code) || e.code === 'Enter') this.held.jump = false;
                 if (DUCK.includes(e.code)) this.duck('key', false);
             });
 
@@ -250,7 +302,7 @@
                 this.press();
             });
             addEventListener('pointermove', e => {
-                if (e.pointerId === finger && this.state === 'playing' && e.clientY - startY > 26) {
+                if (e.pointerId === finger && ['playing', 'counting'].includes(this.state) && e.clientY - startY > 26) {
                     this.duck('swipe', true);
                     this.held.jump = false;
                     this.jumpWanted = 0;
@@ -276,6 +328,8 @@
             click('play', () => this.start());
             click('again', () => this.start());
             click('resume', () => this.togglePause());
+            click('restart', () => this.restart());
+            click('quit', () => this.quit());
             click('pause', () => this.togglePause());
             click('mute', () => this.toggleMute());
             click('roar', () => this.roar());
@@ -300,7 +354,7 @@
             addEventListener('blur', () => this.letGo());
             document.addEventListener('visibilitychange', () => { 
                 if (!document.hidden) return;
-                if (this.state === 'playing') this.togglePause();
+                if (this.state === 'playing' || this.state === 'counting') this.togglePause();
                 else if (this.state === 'over') this.finish(); // save the run before the app may be closed
             });
         }
@@ -720,8 +774,9 @@
             this.shown = true;
             this.record = this.score > this.best;
             if (this.record) { this.best = this.score; store.set('trexHighScore', String(this.best)); }
-            const earned = this.coinCount + this.missions.settle() + this.progress.addRun(this.score);
+            const earned = this.earned = this.coinCount + this.missions.settle() + this.progress.addRun(this.score);
             this.wardrobe.earn(earned);
+            store.set('trexRun', 'null'); // paid, so it must not be paid again
             document.body.classList.add('played');
             $('final').textContent = this.score;
             $('final-best').textContent = $('menu-best').textContent = this.best;
@@ -742,6 +797,7 @@
         /** Advance by dt seconds. Rules run in small equal steps, so 30, 60 and 120 fps screens all play the same. */
         tick(dt) {
             if (this.state === 'paused') return;
+            if (this.state === 'counting') { this.countIn(dt); return; }
             let speed = RESTING.includes(this.state) ? 9 : this.speed, visual = dt;
             if (this.state === 'playing') {
                 const n = Math.ceil(dt / 0.009);
