@@ -34,7 +34,7 @@ A colourful 3D take on Chrome's offline dinosaur game. Jump, duck, build combos,
 
 ## Seven worlds
 
-They blend into each other as you run, each with its own weather and music.
+They blend into each other as you run, each with its own weather, music and special hazard.
 
 <table>
 <tr>
@@ -105,6 +105,7 @@ The signing key is kept outside this repo. Without it the build still works but 
 | File | Job |
 |---|---|
 | `js/config.js` | Speeds, jump, spacing and world colours. Start here to change the game |
+| `js/hazards.js` | Each world's own hazard: how it looks and moves |
 | `js/models.js` | The dino, flyers, cacti, scenery and 3D title, built from boxes |
 | `js/world.js` | Sky, light, ground, scenery, weather and blending between worlds |
 | `js/dino.js` | The dino's animation |

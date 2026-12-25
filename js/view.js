@@ -31,6 +31,8 @@
                     o.root.position.set(o.x, mix(o.base, o.from, drop * drop), 0);
                     o.root.rotation.x = t * 9;
                     this.effects.burst(1, o.x + 0.6, o.root.position.y, 0, [0xff5a1c, 0xffb31f], { power: 0.6, up: 1, size: 0.3, life: 0.35, drift: 0.4, gravity: 0 });
+                } else if (o.hazard) {
+                    o.hazard.draw(o, t);
                 } else {
                     o.root.position.set(o.x, 0, 0);
                     if (o.kind !== 'rocks') o.root.rotation.z = Math.sin(t * 3 + o.x * 0.4) * 0.025;
@@ -139,7 +141,7 @@
             roar.classList.toggle('active', this.mega > 0);
             $('roar-fill').style.transform = `scaleY(${this.mega > 0 ? this.mega / this.megaFor : this.charge / C.mega.coins})`;
             const next = this.obstacles.find(o => !o.gone && o.x > -0.6); // the list is always nearest first
-            $('duck').classList.toggle('now', this.mega <= 0 && this.fly <= 0 && next?.level === 'mid' && next.x < this.speed * 0.95);
+            $('duck').classList.toggle('now', this.mega <= 0 && this.fly <= 0 && next?.level === 'mid' && next.x < this.speed * 0.95 * (1 + (next.hazard?.rush ?? 0)));
             $('power-shield').hidden = !this.hasShield;
             $('power-magnet').hidden = this.magnet <= 0;
             const bar = (id, part) => { $(id).style.transform = `scaleX(${clamp01(part)})`; };

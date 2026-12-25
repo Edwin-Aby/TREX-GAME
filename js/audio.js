@@ -92,6 +92,8 @@
             this.hiss(0.4, 420, 0.9);
         },
         smash() { this.tone(170, 45, 0.18, { type: 'square', volume: 0.2 }); this.hiss(0.2, 1100, 0.45); },
+        thud() { this.tone(120, 38, 0.3, { type: 'sine', volume: 0.5 }); this.hiss(0.2, 380, 0.5); },
+        erupt() { this.tone(90, 300, 0.3, { type: 'sawtooth', volume: 0.1 }); this.hiss(0.35, 1300, 0.45); },
         crash() { this.tone(300, 38, 0.6, { type: 'sawtooth', volume: 0.28 }); this.hiss(0.38, 500, 0.8); },
 
         startMusic() {

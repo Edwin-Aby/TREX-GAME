@@ -82,6 +82,7 @@
                 add(kind, () => { const root = new THREE.Mesh(geo, cactusMaterial); root.castShadow = true; return { root }; });
             }
             add('ptero', () => buildPtero());
+            for (const hazard of T.hazards) add(hazard.kind, () => ({ ...hazard.make(), hazard }));
             for (const kind of ['shield', 'magnet', 'rocket', 'fireball']) {
                 const geo = vox(items[kind]);
                 add(kind, () => { const root = new THREE.Mesh(geo, solid); root.castShadow = true; root.scale.setScalar(1.35); return { root }; });
@@ -375,7 +376,7 @@
             const thing = this.pools[kind].find(t => !t.busy);
             if (!thing) return null;
             thing.busy = true;
-            thing.gone = thing.taken = thing.behind = thing.ducked = false;
+            thing.gone = thing.taken = thing.behind = thing.ducked = thing.done = false;
             thing.gap = Infinity;
             thing.level = null;
             thing.base = 0; // height above the ground, for things that fly
@@ -394,6 +395,7 @@
             if (points > 60) choices.push(['trio', 3]);
             if (points > 90) choices.push(['ptero', 4]);
             if (points > 160) choices.push(['twins', 3]);
+            if (points > C.hazard.from) choices.push([T.hazards[Math.floor(points / C.biomeEvery) % T.hazards.length].kind, C.hazard.weight]);
             let roll = Math.random() * choices.reduce((n, c) => n + c[1], 0);
             for (const [kind, weight] of choices) if ((roll -= weight) <= 0) return kind;
             return 'small';
@@ -411,12 +413,17 @@
                 if (thing) {
                     thing.x = x;
                     if (kind === 'ptero') {
-                        // low: jump it. mid: duck. high: harmless, just keep running
                         thing.level = ['low', 'mid', 'mid', 'high'][Math.floor(rand(0, 4))];
-                        thing.base = { low: 0.85, mid: 2.15, high: 4.1 }[thing.level];
+                        thing.base = C.heights[thing.level];
                         thing.w = 1.5;
                         thing.h = 0.5;
                         thing.phase = rand(0, 6);
+                    } else if (thing.hazard) {
+                        const { w, h, rush, levels } = thing.hazard;
+                        Object.assign(thing, { w, h, level: levels?.[Math.floor(rand(0, levels.length))] ?? null });
+                        thing.base = C.heights[thing.level] ?? 0;
+                        thing.x = x + rush * Math.min(x, C.hazard.near); // starts further back, so it still arrives in its own gap
+                        thing.hazard.move(thing, this);
                     } else {
                         thing.w = T.models.obstacles[kind].w;
                         thing.h = T.models.obstacles[kind].h;
@@ -424,14 +431,14 @@
                     this.obstacles.push(thing);
                 }
                 const gap = speed * (mix(...C.gap.min, hard) + Math.random() * mix(...C.gap.random, hard)) + (thing ? thing.w : 0);
-                this.spawnTreats(x, gap, speed, kind, at);
+                this.spawnTreats(x, gap, speed, !thing?.level, at);
                 this.nextObstacle += gap;
             }
         }
 
-        spawnTreats(x, gap, speed, kind, at) {
+        spawnTreats(x, gap, speed, jumpable, at) {
             const luck = Math.random();
-            if (luck < 0.34 && kind !== 'ptero') {
+            if (luck < 0.34 && jumpable) {
                 for (let i = -3; i <= 3; i++) this.addCoin(x + i * 0.085 * speed, 1.3 + 3.3 * (1 - (i / 4.2) ** 2)); // follows the jump
             } else if (luck < 0.62) {
                 for (let i = 0; i < 5; i++) this.addCoin(x + gap / 2 + (i - 2) * 1.5, 1.1);
@@ -524,7 +531,11 @@
             if (this.comboTime <= 0) this.combo = 0;
             this.boss.step(dt, (x, y) => this.throwFireball(x, y));
 
-            for (const o of this.obstacles) o.x -= dx + (o.kind === 'fireball' ? C.boss.fireball * dt : 0);
+            for (const o of this.obstacles) {
+                const rush = o.hazard?.rush ?? 0;
+                o.x -= dx * (o.x < C.hazard.near * (1 + rush) ? 1 + rush : 1) + (o.kind === 'fireball' ? C.boss.fireball * dt : 0);
+                o.hazard?.move(o, this);
+            }
             for (const p of this.pickups) p.x -= dx;
             this.gatherTreats(dt, dx);
             for (const o of this.obstacles) {
@@ -658,7 +669,7 @@
             const ball = this.take('fireball');
             if (!ball) return;
             const level = Math.random() < 0.5 ? 'low' : 'mid'; // low: jump it. mid: duck
-            Object.assign(ball, { x, from, level, base: { low: 0.85, mid: 2.15 }[level], w: 0.8, h: 0.5 });
+            Object.assign(ball, { x, from, level, base: C.heights[level], w: 0.8, h: 0.5 });
             this.obstacles.push(ball);
             T.audio.fireball();
         }

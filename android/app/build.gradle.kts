@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.edwinaby.trexrunner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3 // raise by one for every release
-        versionName = "2.1"
+        versionCode = 4 // raise by one for every release
+        versionName = "2.2"
     }
     if (!signing.isEmpty) {
         signingConfigs.create("release") {

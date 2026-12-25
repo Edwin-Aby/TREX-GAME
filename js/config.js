@@ -11,7 +11,9 @@ TREX.config = {
     unitsPerPoint: 3,
     coinPoints: 5,
     biomeEvery: 180, // distance points, so bonuses do not rush you through the worlds
+    hazard: { from: 45, weight: 8, near: 40 }, // each world's own hazard: first one (distance points), how common (a small cactus is 4), distance where rolling ones speed up
     powerEvery: [650, 1000], // distance
+    heights: { low: 0.85, mid: 2.15, high: 4.1 }, // flyers. low: jump it. mid: duck. high: harmless, just keep running
     closeCall: { gap: 0.35, points: 10 }, // clear something by less than this for a bonus
     mega: { coins: 20, reach: 7, points: 10, scale: 1.2 }, // coins to charge ROAR, fire range, points per smash, extra size
     combo: { time: 3.2, every: 10, max: 5, close: 4, duck: 3, smash: 2 }, // seconds to keep it alive, hits per extra x, highest x, hits per trick
